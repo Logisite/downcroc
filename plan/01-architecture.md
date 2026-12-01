@@ -170,6 +170,10 @@ Lifecycle rules:
     `--print` renders the definition and command plan without touching the system.
     Uninstall stops the service and removes only its definition, leaving config, data,
     and state intact. Nothing in install or uninstall needs root or administrator rights.
+    Managed installs are versioned: each release lives in `venv-<version>` and a stable
+    `venv` name points at the active one, so the service definition and launchers stay
+    stable across updates. The service runs that stable environment's interpreter with
+    `-m downcroc`, never a resolved versioned path.
 
 ## Discovery
 

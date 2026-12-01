@@ -48,7 +48,7 @@ A healthy install prints `ok`. If the links were wrong and `repair` fixed them, 
 If the install needs more work, you will see one of these:
 
 - `needs_relink` : the links are still wrong. Run `repair` again.
-- `needs_reinstall` : the interpreter works, but downcroc is not in [[site-packages]]. Run `downcroc update --force` or reinstall.
+- `needs_reinstall` : the interpreter works, but downcroc is not in [[site-packages]]. Run `downcroc update --force`, or rerun the installer if the update command cannot start.
 - `unrecoverable` : no supported Python was found. Install Python 3.14 or newer, then run `repair` again.
 
 ## What the words mean
@@ -59,7 +59,7 @@ A [[managed-install]] is an install the supported scripts set up, with a launche
 
 If `repair` says `unrecoverable`, install a supported Python and run it again.
 
-If it says `needs_reinstall`, run `downcroc update --force`. The update path also repairs links before it installs, so one command handles both.
+If it says `needs_reinstall`, run `downcroc update --force`. The update path also repairs links before it installs, so one command handles both. If the command itself cannot start because the package is incomplete, rerun `scripts/install.sh` or `scripts/install.ps1`; the installer builds a fresh environment and leaves the old one in place.
 
 If the daemon still will not start after a clean `repair`, read the log. Startup failures now write one `daemon.start_failed` event with the reason and the next step.
 

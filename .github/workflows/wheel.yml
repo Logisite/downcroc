@@ -41,6 +41,28 @@ jobs:
         run: |
           ./scripts/install.ps1 -Wheel (Get-ChildItem dist\*.whl).FullName -Prefix .install-test -NoInit
           .install-test\bin\downcroc.cmd --version
+      - name: Update the wheel on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $wheel = (Get-ChildItem dist\*.whl).FullName
+          .install-test\bin\downcroc.cmd update --wheel $wheel --force --json | Tee-Object -FilePath update.json
+          if ($LASTEXITCODE -ne 0) { throw "update failed" }
+          Get-Content update.json
+          .install-test\bin\downcroc.cmd --version
+          $link = Get-Item .install-test\venv -Force
+          if (-not ($link.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "venv is not a junction" }
+          $versions = Get-ChildItem .install-test -Directory -Filter "venv-*"
+          if ($versions.Count -lt 2) { throw "the previous version was not kept" }
+      - name: Update the wheel on Linux
+        if: runner.os != 'Windows'
+        run: |
+          wheel=$(ls dist/*.whl)
+          .install-test/bin/downcroc update --wheel "$wheel" --force --json
+          .install-test/bin/downcroc --version
+          test -L .install-test/share/downcroc/venv
+          count=$(find .install-test/share/downcroc -maxdepth 1 -type d -name 'venv-*' | wc -l)
+          test "$count" -ge 2
       - uses: actions/upload-artifact@v4
         with:
           name: downcroc-wheel-${{ runner.os }}

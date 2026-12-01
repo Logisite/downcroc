@@ -109,33 +109,121 @@ if ($Wheel -ne "" -and -not (Test-Path $Wheel)) {
 
 New-Item -ItemType Directory -Force -Path $Prefix | Out-Null
 $Prefix = (Resolve-Path $Prefix).Path
-$Venv = Join-Path $Prefix "venv"
+$Link = Join-Path $Prefix "venv"
 $Bin = Join-Path $Prefix "bin"
 New-Item -ItemType Directory -Force -Path $Bin | Out-Null
 
-Write-Host "creating the virtual environment..."
-$venvArgs = @($python.Args) + @("-m", "venv", $Venv)
-& $python.Command @venvArgs
-if ($LASTEXITCODE -ne 0) { throw "could not create the virtual environment at $Venv" }
-$VenvPython = Join-Path $Venv "Scripts\python.exe"
-$VenvDowncroc = Join-Path $Venv "Scripts\downcroc.exe"
-
-Write-Host "installing downcroc..."
-if ($Wheel -ne "") {
-    & $VenvPython -m pip install --upgrade $Wheel
-} else {
-    $Source = if ($env:DOWNCROC_WHEEL_URL) { $env:DOWNCROC_WHEEL_URL } else { $ReleaseWheel }
-    & $VenvPython -m pip install --upgrade $Source
+if ($Version -eq "" -and $Wheel -ne "") {
+    $leaf = Split-Path $Wheel -Leaf
+    if ($leaf -notmatch "^downcroc-(.+)-py3-none-any\.whl$") {
+        Write-Error "the wheel name must be downcroc-<version>-py3-none-any.whl"
+        exit 2
+    }
+    $Version = $Matches[1]
 }
-if ($LASTEXITCODE -ne 0) { throw "the downcroc wheel could not be installed" }
+if ($Version -ne "" -and $Version -notmatch "^[0-9A-Za-z.+_-]+$") {
+    Write-Error "invalid version: $Version"
+    exit 2
+}
+$slug = if ($Version -ne "") { $Version } else { "manual-$(Get-Date -Format yyyyMMddHHmmss)" }
+$VersionDir = Join-Path $Prefix "venv-$slug"
+if (Test-Path -LiteralPath $VersionDir) {
+    $VersionDir = Join-Path $Prefix "venv-$slug-$(Get-Date -Format yyyyMMddHHmmss)"
+}
+$VenvPython = Join-Path $VersionDir "Scripts\python.exe"
+$VenvDowncroc = Join-Path $VersionDir "Scripts\downcroc.exe"
+
+$PreviousExe = Join-Path $Link "Scripts\downcroc.exe"
+if (Test-Path -LiteralPath $PreviousExe) {
+    try { & $PreviousExe service stop *> $null } catch { Write-Warning "could not stop the running daemon" }
+}
+
+$Migrated = $null
+$PreviousDir = $null
+$LinkItem = Get-Item -LiteralPath $Link -Force -ErrorAction SilentlyContinue
+if ($null -ne $LinkItem) {
+    $isReparse = ($LinkItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0
+    if (-not $isReparse) {
+        $oldSlug = "legacy-$(Get-Date -Format yyyyMMddHHmmss)"
+        try {
+            $probe = (& (Join-Path $Link "Scripts\downcroc.exe") --version 2>$null | Out-String)
+            if ($probe -match "([0-9]+\.[0-9][0-9A-Za-z.+-]*)") { $oldSlug = $Matches[1] }
+        } catch {}
+        $Migrated = Join-Path $Prefix "venv-$oldSlug"
+        if (Test-Path -LiteralPath $Migrated) {
+            $Migrated = Join-Path $Prefix "venv-$oldSlug-$(Get-Date -Format yyyyMMddHHmmss)"
+        }
+        try {
+            [IO.Directory]::Move($Link, $Migrated)
+        } catch {
+            throw "could not move the old environment; stop downcroc and rerun the installer: $($_.Exception.Message)"
+        }
+        $PreviousDir = $Migrated
+    } else {
+        try { $PreviousDir = (Resolve-Path -LiteralPath $Link).Path } catch { $PreviousDir = $null }
+    }
+}
+
+$switched = $false
+try {
+    Write-Host "creating the virtual environment..."
+    $venvArgs = @($python.Args) + @("-m", "venv", $VersionDir)
+    & $python.Command @venvArgs
+    if ($LASTEXITCODE -ne 0) { throw "could not create the virtual environment at $VersionDir" }
+
+    Write-Host "installing downcroc..."
+    if ($Wheel -ne "") {
+        & $VenvPython -m pip install --upgrade $Wheel
+    } else {
+        $Source = if ($env:DOWNCROC_WHEEL_URL) { $env:DOWNCROC_WHEEL_URL } else { $ReleaseWheel }
+        & $VenvPython -m pip install --upgrade $Source
+    }
+    if ($LASTEXITCODE -ne 0) { throw "the downcroc wheel could not be installed" }
+
+    Write-Host ""
+    & $VenvDowncroc --version
+    if ($LASTEXITCODE -ne 0) { throw "downcroc was installed but could not run" }
+
+    $hadLink = $null -ne (Get-Item -LiteralPath $Link -Force -ErrorAction SilentlyContinue)
+    if ($hadLink) {
+        cmd /c rmdir "$Link" *> $null
+    }
+    $mk = "mklink /J `"$Link`" `"$VersionDir`""
+    cmd /c $mk *> $null
+    if ($LASTEXITCODE -ne 0) {
+        if ($hadLink -and $null -ne $PreviousDir) {
+            $restore = "mklink /J `"$Link`" `"$PreviousDir`""
+            cmd /c $restore *> $null
+        }
+        throw "could not create the venv junction"
+    }
+    $switched = $true
+} catch {
+    if (-not $switched) {
+        if (Test-Path -LiteralPath $VersionDir) {
+            Remove-Item -LiteralPath $VersionDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        if ($null -ne $Migrated -and (Test-Path -LiteralPath $Migrated) -and $null -eq (Get-Item -LiteralPath $Link -Force -ErrorAction SilentlyContinue)) {
+            [IO.Directory]::Move($Migrated, $Link)
+        }
+    }
+    throw
+}
 
 $Launcher = Join-Path $Bin "downcroc.cmd"
 "@echo off`r`n`"%~dp0..\venv\Scripts\downcroc.exe`" %*" | Set-Content -Encoding Ascii $Launcher
 
 Write-Host ""
-& $VenvDowncroc --version
+& $Launcher --version
 if ($LASTEXITCODE -ne 0) { throw "downcroc was installed but could not run" }
 Write-Host "installed  $Launcher"
+
+$Keep = @($VersionDir, $PreviousDir) | Where-Object { $_ -ne $null -and $_ -ne "" }
+Get-ChildItem -LiteralPath $Prefix -Directory -Filter "venv-*" -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($Keep -notcontains $_.FullName) {
+        Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Host "checking PATH..."
 $UserPath = [Environment]::GetEnvironmentVariable("PATH", "User")

@@ -62,6 +62,11 @@ def top(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="leave the daemon stopped after updating",
     )
+    update.add_argument(
+        "--wheel",
+        metavar="PATH",
+        help="install a local wheel instead of the release feed",
+    )
     common(update)
 
     repair = commands.add_parser(

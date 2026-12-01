@@ -24,7 +24,8 @@ downcroc uninstall [--purge] [--yes]
 ## Behavior
 
 - If the daemon is running, it is stopped before uninstalling.
-- Removes the managed installation’s launchers and application trees.
+- Removes the managed installation’s launchers, the stable `venv` link, and the versioned `venv-*` trees.
+- On Windows, the environment the uninstall command is running from cannot be deleted until the process exits, so it is reported separately. Remove that directory after the command ends.
 - Without `--purge`, configuration, data, and state are kept. The command reports what was removed and notes that config/data/state were kept (and that `--purge` removes them).
 - With `--purge`, configuration, data, and state directories are removed as well. **Purging is irreversible** for local data not backed up elsewhere.
 
@@ -33,7 +34,7 @@ Because uninstall (especially with `--purge`) removes software and potentially d
 ## Output
 
 - Default: reports how many items were removed and their paths, and whether data was kept or purged.
-- With `--json`: prints the result (removed items, data kept/purged, and whether the service was stopped).
+- With `--json`: prints the result (removed items, deferred items, data kept/purged, and whether the service was stopped).
 
 ## Common flags
 

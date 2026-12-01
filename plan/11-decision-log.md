@@ -344,6 +344,18 @@ the same user session can unlock, so the boundary is the OS login and disk encry
 vault password. That was already true of a running daemon, and the convenience is what makes
 the product usable.
 
+**Q82 - Managed installs are versioned.** A managed install keeps each release in its own
+`venv-<version>` directory and exposes the active one through a stable `venv` name: a symlink
+on POSIX, a directory junction on Windows. Launchers and service definitions keep using the
+stable name, and the service runs that environment's interpreter with `-m downcroc`, never a
+resolved versioned path. `update` builds the new environment beside the old one, verifies it,
+switches the stable name, restarts the daemon, and keeps the previous version for rollback.
+The active install is never modified, which avoids Windows locking the running executable or
+loaded extension modules and avoids pip uninstalling the old version before the new one is
+known to work. The installer uses the same layout, so it is the bridge for an install that can
+no longer run `update`, and it migrates a plain `venv` directory in place. `update --wheel`
+installs a local wheel for offline use and for the Windows update test.
+
 ## Deliberately deferred
 
 | Deferred | Trigger to revisit |

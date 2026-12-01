@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from downcroc.cli.install_layout import install_prefix
+from downcroc.runtime.install_layout import managed_venv
 
 OK = "ok"
 RELINKED = "relinked"
@@ -36,16 +36,6 @@ class InstallHealth:
             "base_python": str(self.base_python) if self.base_python else None,
             "fix": self.fix,
         }
-
-
-def managed_venv() -> Path | None:
-    prefix = install_prefix()
-    if prefix is None:
-        return None
-    for candidate in (prefix / "share" / "downcroc" / "venv", prefix / "venv"):
-        if (candidate / "pyvenv.cfg").is_file():
-            return candidate
-    return None
 
 
 def _read_cfg(venv: Path) -> dict[str, str]:
@@ -117,7 +107,7 @@ def _links_ok(venv: Path, cfg: dict[str, str]) -> bool:
 
 
 def _console_script_ok(venv: Path) -> bool:
-    script = _bin(venv) / ("downcroc.cmd" if os.name == "nt" else "downcroc")
+    script = _bin(venv) / ("downcroc.exe" if os.name == "nt" else "downcroc")
     if not script.is_file():
         return False
     if os.name == "nt":
@@ -149,8 +139,8 @@ def _import_ok(venv: Path) -> bool:
     return result.returncode == 0
 
 
-def probe() -> InstallHealth:
-    venv = managed_venv()
+def probe(venv: Path | None = None) -> InstallHealth:
+    venv = venv or managed_venv()
     if venv is None:
         return InstallHealth(
             UNRECOVERABLE,

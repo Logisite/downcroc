@@ -34,7 +34,7 @@ HANDLERS: dict[str, str] = {
     "followups": "downcroc.cli.commands.followups:run",
     "mail": "downcroc.cli.commands.mail:run",
     "logs": "downcroc.cli.commands.logs:run",
-    "update": "downcroc.cli.commands.update:run",
+    "update": "downcroc.cli.updater:run",
     "repair": "downcroc.cli.commands.repair:run",
     "uninstall": "downcroc.cli.commands.uninstall:run",
     "extension": "downcroc.extensions.cli:run",

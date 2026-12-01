@@ -85,8 +85,8 @@ def _checks(args: object, ui: Ui) -> list[dict]:
         add(
             "health reachable", False, "daemon is not running", "downcroc service start"
         )
-    from downcroc.cli.install_health import managed_venv
     from downcroc.cli.install_health import probe as install_probe
+    from downcroc.runtime.install_layout import managed_venv
 
     if managed_venv() is not None:
         health = install_probe()

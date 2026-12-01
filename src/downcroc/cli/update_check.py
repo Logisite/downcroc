@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from downcroc.cli.commands.update import API, _version
+from downcroc.cli.updater.release import API, version
 from downcroc.runtime.paths import Paths
 from downcroc.version import __version__
 
@@ -55,7 +55,7 @@ def _parse_feed(feed: object) -> UpdateInfo | None:
     ]
     if not releases:
         return None
-    latest = max(releases, key=lambda item: _version(str(item["tag_name"])))
+    latest = max(releases, key=lambda item: version(str(item["tag_name"])))
     return UpdateInfo(
         current=__version__,
         latest=str(latest["tag_name"]).lstrip("vV"),
@@ -81,7 +81,7 @@ def _fetch() -> UpdateInfo | None:
 
 def _newer(info: UpdateInfo) -> bool:
     try:
-        return _version(info.latest) > _version(info.current)
+        return version(info.latest) > version(info.current)
     except Exception:  # noqa: BLE001 - unparseable version means no prompt
         return False
 

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from downcroc.runtime.install_layout import install_prefix, managed_venv
 from downcroc.runtime.paths import Paths
 
 LABEL = "com.downcroc.daemon"
@@ -36,6 +37,13 @@ class Plan:
 def launcher() -> list[str]:
     if getattr(sys, "frozen", False):
         return [sys.executable]
+    prefix = install_prefix()
+    if prefix is not None:
+        venv = managed_venv(prefix)
+        if venv is not None:
+            python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+            if python.is_file():
+                return [str(python), "-m", "downcroc"]
     script = Path(sys.argv[0])
     try:
         resolved = script.resolve()
