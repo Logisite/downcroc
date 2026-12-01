@@ -22,6 +22,7 @@ from downcroc.runtime.config.sections_runtime import (
     LoggingSettings,
     RetentionSettings,
     SendingSettings,
+    WebSettings,
 )
 
 __all__ = [
@@ -43,6 +44,7 @@ __all__ = [
     "SendingSettings",
     "Settings",
     "VaultSettings",
+    "WebSettings",
 ]
 
 
@@ -104,6 +106,10 @@ class Settings(BaseModel):
     cli: CliSettings = Field(
         default_factory=CliSettings,
         description="Command line client behaviour.",
+    )
+    web: WebSettings = Field(
+        default_factory=WebSettings,
+        description="Browser client session and hosting settings.",
     )
     connectivity: ConnectivitySettings = Field(
         default_factory=ConnectivitySettings,

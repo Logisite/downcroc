@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -522,3 +523,40 @@ class BackfillSettings(BaseModel):
         if self.retry_max_s < self.retry_base_s:
             raise ValueError("retry_max_s must be at least retry_base_s")
         return self
+
+
+class WebSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    session_ttl_s: float = Field(
+        default=43_200.0,
+        gt=0,
+        le=604_800.0,
+        description="Seconds a browser session stays valid.",
+    )
+    nonce_ttl_s: float = Field(
+        default=300.0,
+        gt=0,
+        le=3_600.0,
+        description="Seconds a one-time browser sign-in nonce stays valid.",
+    )
+    dev_origins: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Extra loopback origins allowed for browser development, such as a "
+            "Vite dev server. Empty by default."
+        ),
+    )
+
+    @field_validator("dev_origins")
+    @classmethod
+    def loopback_origins(cls, value: list[str]) -> list[str]:
+        for origin in value:
+            parts = urlsplit(origin)
+            if parts.scheme != "http":
+                raise ValueError("dev origins must be http origins")
+            if parts.hostname not in {"127.0.0.1", "localhost", "::1"}:
+                raise ValueError("dev origins must be loopback origins")
+            if parts.path not in ("", "/"):
+                raise ValueError("dev origins must not carry a path")
+        return value

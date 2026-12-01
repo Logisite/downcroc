@@ -191,6 +191,14 @@ Command line client behavior.
 - `cli.update_check` (default `true`): Check GitHub for a newer release on CLI commands and show an update-available footer. Set false to disable the check entirely.
 - `cli.update_check_interval_s` (default `86400`, 60–604800): Minimum seconds between GitHub update checks. The result is cached in the state directory and checked at most once per interval.
 
+## web
+
+Browser client session and hosting settings.
+
+- `web.session_ttl_s` (default `43200.0`, >0, ≤604800): Seconds a browser session stays valid. A daemon restart signs every browser out regardless of this value.
+- `web.nonce_ttl_s` (default `300.0`, >0, ≤3600): Seconds a one-time browser sign-in nonce stays valid.
+- `web.dev_origins` (default `[]`): Extra loopback origins allowed for browser development, such as a Vite dev server. Entries must be `http` origins on `127.0.0.1`, `localhost`, or `::1` with no path. Empty by default; the daemon never accepts remote origins.
+
 ## connectivity
 
 Internet reachability watchdog.

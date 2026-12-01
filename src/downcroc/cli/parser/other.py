@@ -39,6 +39,18 @@ def top(commands: argparse._SubParsersAction) -> None:
     )
     common(status)
 
+    ui = commands.add_parser(
+        "ui",
+        help="open the web client served by the daemon",
+        epilog="example:\n  downcroc ui --no-browser",
+    )
+    ui.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="print the sign-in URL and do not open a browser",
+    )
+    common(ui)
+
     update = commands.add_parser(
         "update",
         help="check for or install a newer release",

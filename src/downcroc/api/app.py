@@ -6,11 +6,13 @@ import time
 import traceback
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import Response
 
 from downcroc.api import errors
 from downcroc.api.auth import ApiAuthMiddleware
 from downcroc.api.middleware import RequestLogMiddleware
+from downcroc.api.openapi import install as install_openapi
 from downcroc.api.routes import (
     accounts,
     attempts,
@@ -40,6 +42,9 @@ from downcroc.runtime.logging.setup import EventLogger
 from downcroc.runtime.paths import Paths
 from downcroc.store.db.migrate import MigrationFailed
 from downcroc.version import API_VERSION, __version__
+from downcroc.web import hosting
+from downcroc.web.api import router as web_router
+from downcroc.web.session import WebSessions
 
 
 def create_app(
@@ -120,11 +125,16 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
     )
+    web_sessions = WebSessions(
+        session_ttl_s=settings.web.session_ttl_s,
+        nonce_ttl_s=settings.web.nonce_ttl_s,
+    )
     app.add_middleware(
         ApiAuthMiddleware,
         token=token,
         settings=settings,
         log=log,
+        sessions=web_sessions,
     )
     app.add_middleware(RequestLogMiddleware, log=log)
     app.state.settings = settings
@@ -135,7 +145,10 @@ def create_app(
     app.state.started = boot
     app.state.started_at = started_at
     app.state.api_version = API_VERSION
+    app.state.web_sessions = web_sessions
+    app.state.web_dist = hosting.bundle_root()
     errors.install(app)
+    install_openapi(app)
     app.include_router(service.router)
     app.include_router(health.router)
     app.include_router(vault.router)
@@ -159,4 +172,10 @@ def create_app(
     app.include_router(backups.router)
     app.include_router(events.router)
     app.include_router(extension_router)
+    app.include_router(web_router)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def web_shell(full_path: str, request: Request) -> Response:
+        return hosting.web_response(app.state.web_dist, full_path)
+
     return app

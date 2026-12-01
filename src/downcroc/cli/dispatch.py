@@ -11,6 +11,7 @@ HANDLERS: dict[str, str] = {
     "init": "downcroc.cli.commands.init:run",
     "help": "downcroc.cli.commands.help:run",
     "status": "downcroc.cli.commands.state:run",
+    "ui": "downcroc.cli.commands.ui:run",
     "doctor": "downcroc.cli.commands.state:run",
     "send": "downcroc.cli.commands.send:run",
     "review": "downcroc.cli.commands.review:run",
