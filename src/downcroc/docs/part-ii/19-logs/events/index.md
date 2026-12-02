@@ -39,6 +39,7 @@ Credential-like fields (passwords, tokens, secrets, authorization material) are 
 - [mail.md](mail.md) — browser mail send and threaded reply events.
 - [drafts.md](drafts.md) — server-side draft events.
 - [inbox.md](inbox.md) — thread read-state events.
+- [operations.md](operations.md) — logs query, template, and backup events.
 
 ## Notes
 

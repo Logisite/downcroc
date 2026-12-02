@@ -30,6 +30,7 @@ from downcroc.api.routes import (
     followups,
     health,
     jobs,
+    logs,
     mail,
     messages,
     oauth_clients,
@@ -37,6 +38,7 @@ from downcroc.api.routes import (
     providers,
     service,
     stats,
+    templates,
     transports,
     vault,
 )
@@ -188,6 +190,8 @@ def create_app(
     app.include_router(events.router)
     app.include_router(extension_router)
     app.include_router(drafts.router)
+    app.include_router(logs.router)
+    app.include_router(templates.router)
     app.include_router(mail.router)
     app.include_router(web_router)
     app.include_router(uploads_router)

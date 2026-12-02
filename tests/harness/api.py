@@ -109,7 +109,7 @@ def _decode(payload: bytes) -> Any:
         return None
     try:
         return json.loads(payload.decode())
-    except json.JSONDecodeError:
+    except json.JSONDecodeError, UnicodeDecodeError:
         return payload.decode(errors="replace")
 
 
