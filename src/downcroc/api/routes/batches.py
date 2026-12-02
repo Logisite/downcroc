@@ -17,6 +17,7 @@ from downcroc.api.schemas.batches import (
     SuppressionPreviewOut,
 )
 from downcroc.api.schemas.holds import AllPauseRequest, PauseRequest, ResumeRequest
+from downcroc.api.schemas.jobs import JobOut
 from downcroc.core.bootstrap import Services
 from downcroc.domain.batches import Batch
 from downcroc.uploads.service import require_one_of
@@ -207,7 +208,11 @@ def list_batches(
 
 
 @router.get("/{batch_id}", response_model=BatchDetailOut)
-def get_batch(batch_id: str, request: Request) -> BatchDetailOut:
+def get_batch(
+    batch_id: str,
+    request: Request,
+    include_recipients: bool = True,
+) -> BatchDetailOut:
     services = _services(request)
     detail = services.batches.detail(batch_id)
     capacity = services.capacity
@@ -220,12 +225,16 @@ def get_batch(batch_id: str, request: Request) -> BatchDetailOut:
             pinned=detail.batch.account_id is not None,
         ),
         envelope=ActionBuilder(services).batch(detail.batch),
+        include_recipients=include_recipients,
     )
 
 
 @router.post("/{batch_id}/approve", response_model=BatchDetailOut)
 async def approve_batch(
-    batch_id: str, body: ApproveRequest, request: Request
+    batch_id: str,
+    body: ApproveRequest,
+    request: Request,
+    include_recipients: bool = True,
 ) -> BatchDetailOut:
     services = _services(request)
     if body.mode == "one":
@@ -238,16 +247,20 @@ async def approve_batch(
     return BatchDetailOut.from_detail(
         detail,
         envelope=ActionBuilder(services).batch(detail.batch),
+        include_recipients=include_recipients,
     )
 
 
 @router.post("/{batch_id}/cancel", response_model=BatchDetailOut)
-def cancel_batch(batch_id: str, request: Request) -> BatchDetailOut:
+def cancel_batch(
+    batch_id: str, request: Request, include_recipients: bool = True
+) -> BatchDetailOut:
     services = _services(request)
     detail = services.batches.cancel(batch_id)
     return BatchDetailOut.from_detail(
         detail,
         envelope=ActionBuilder(services).batch(detail.batch),
+        include_recipients=include_recipients,
     )
 
 
@@ -467,4 +480,27 @@ def _message_out(message) -> dict[str, object]:
             }
             for item in message.attachments
         ],
+    }
+
+
+@router.get("/{batch_id}/recipients", response_model=dict[str, object])
+def list_recipients(
+    batch_id: str,
+    request: Request,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    state: str | None = None,
+) -> dict[str, object]:
+    services = _services(request)
+    services.batches.detail(batch_id)
+    jobs = services.jobs.list(batch_id=batch_id, state=state, limit=10_000, offset=0)
+    total = len(jobs)
+    page = jobs[offset : offset + limit]
+    builder = ActionBuilder(services)
+    return {
+        "items": [
+            JobOut.of(job, services.capacity.job_eta(job), envelope=builder.job(job))
+            for job in page
+        ],
+        "total": total,
     }

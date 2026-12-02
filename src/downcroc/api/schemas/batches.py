@@ -201,12 +201,15 @@ class BatchDetailOut(BatchOut):
         capacity: dict[str, object] | None = None,
         *,
         envelope: Envelope | None = None,
+        include_recipients: bool = True,
     ) -> BatchDetailOut:
         base = BatchOut.of(detail.batch, detail.counts, eta, envelope=envelope)
         return cls(
             **base.model_dump(),
             samples=[SampleOut.of(sample) for sample in detail.samples],
-            recipients=[JobOut.of(job) for job in detail.jobs],
+            recipients=[JobOut.of(job) for job in detail.jobs]
+            if include_recipients
+            else [],
             ignored=list(detail.batch.ignored),
             warnings=list(detail.batch.warnings),
             reused=detail.reused,

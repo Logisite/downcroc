@@ -26,6 +26,7 @@ from downcroc.store.db.models.messages import (
 from downcroc.store.db.models.policy import PolicyOverrideRow
 from downcroc.store.db.models.runtime_state import RuntimeStateRow
 from downcroc.store.db.models.send_attempts import SendAttemptRow
+from downcroc.store.db.models.thread_state import ThreadStateRow
 from downcroc.store.db.models.transports import AccountTransportRow, OAuthClientRow
 
 __all__ = [
@@ -55,4 +56,5 @@ __all__ = [
     "SendAttemptRow",
     "ThreadLinkRow",
     "ThreadRow",
+    "ThreadStateRow",
 ]

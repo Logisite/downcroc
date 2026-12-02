@@ -44,6 +44,7 @@ from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.runtime.paths import Paths
 from downcroc.store.db.migrate import MigrationFailed
+from downcroc.store.repositories.thread_state import ThreadStateRepo
 from downcroc.uploads.api import router as uploads_router
 from downcroc.version import API_VERSION, __version__
 from downcroc.web import hosting
@@ -86,6 +87,7 @@ def create_app(
         app.state.services = services
         app.state.config = services.config
         app.state.drafts = DraftRepo(services.sessions)
+        app.state.thread_state = ThreadStateRepo(services.sessions)
         loop = asyncio.get_running_loop()
         services.bus.start(loop)
         host = services.extensions

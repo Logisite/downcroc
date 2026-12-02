@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from downcroc.domain.messages import (
     Attachment,
@@ -137,9 +137,17 @@ class ThreadOut(BaseModel):
     reply_count: int
     first_seen: str
     last_seen: str
+    participants: list[str] = Field(default_factory=list)
+    last_from: str | None = None
+    last_from_name: str | None = None
+    last_message_at: str | None = None
+    snippet: str | None = None
+    account_id: str | None = None
+    read: bool = False
+    handled: bool = False
 
     @classmethod
-    def of(cls, thread: Thread) -> ThreadOut:
+    def of(cls, thread: Thread, **extra) -> ThreadOut:
         return cls(
             id=thread.id,
             root_message_id=thread.root_message_id,
@@ -149,6 +157,7 @@ class ThreadOut(BaseModel):
             reply_count=thread.reply_count,
             first_seen=thread.first_seen,
             last_seen=thread.last_seen,
+            **extra,
         )
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from downcroc.domain.errors import (
@@ -107,6 +107,7 @@ class MessageRepo(InboundMixin):
         reply_state: str | None = None,
         since: str | None = None,
         until: str | None = None,
+        q: str | None = None,
         limit: int = 100,
         offset: int = 0,
         newest_first: bool = False,
@@ -130,6 +131,8 @@ class MessageRepo(InboundMixin):
             query = query.where(MessageRow.date >= since)
         if until is not None:
             query = query.where(MessageRow.date <= until)
+        if q:
+            query = query.where(_message_search(q))
         order = (
             (MessageRow.date.desc(), MessageRow.id.desc())
             if newest_first
@@ -150,6 +153,7 @@ class MessageRepo(InboundMixin):
         reply_state: str | None = None,
         since: str | None = None,
         until: str | None = None,
+        q: str | None = None,
     ) -> int:
         query = select(func.count()).select_from(MessageRow)
         if account_id is not None:
@@ -164,6 +168,8 @@ class MessageRepo(InboundMixin):
             query = query.where(MessageRow.date >= since)
         if until is not None:
             query = query.where(MessageRow.date <= until)
+        if q:
+            query = query.where(_message_search(q))
         with self._sessions() as session:
             return int(session.scalar(query) or 0)
 
@@ -215,6 +221,7 @@ class MessageRepo(InboundMixin):
         *,
         account_id: str | None = None,
         batch_id: str | None = None,
+        q: str | None = None,
         limit: int = 100,
         offset: int = 0,
         newest_first: bool = True,
@@ -231,6 +238,8 @@ class MessageRepo(InboundMixin):
             )
         if batch_id is not None:
             query = query.where(ThreadRow.batch_id == batch_id)
+        if q:
+            query = query.where(_thread_search(q))
         if newest_first:
             query = query.order_by(ThreadRow.last_seen.desc(), ThreadRow.id.desc())
         else:
@@ -244,6 +253,7 @@ class MessageRepo(InboundMixin):
         *,
         account_id: str | None = None,
         batch_id: str | None = None,
+        q: str | None = None,
     ) -> int:
         query = select(func.count()).select_from(ThreadRow)
         if account_id is not None:
@@ -257,6 +267,8 @@ class MessageRepo(InboundMixin):
             )
         if batch_id is not None:
             query = query.where(ThreadRow.batch_id == batch_id)
+        if q:
+            query = query.where(_thread_search(q))
         with self._sessions() as session:
             return int(session.scalar(query) or 0)
 
@@ -399,3 +411,26 @@ class MessageRepo(InboundMixin):
                     1 for _, state in remaining if state == "confirmed"
                 )
             return int(result.rowcount or 0)
+
+
+def _message_search(q: str):
+    needle = f"%{q.strip()[:200].lower()}%"
+    return or_(
+        MessageRow.subject.ilike(needle),
+        MessageRow.from_address.ilike(needle),
+        MessageRow.from_name.ilike(needle),
+        MessageRow.to_json.ilike(needle),
+        MessageRow.body_text.ilike(needle),
+    )
+
+
+def _thread_search(q: str):
+    needle = f"%{q.strip()[:200].lower()}%"
+    return or_(
+        ThreadRow.subject.ilike(needle),
+        ThreadRow.id.in_(
+            select(MessageRow.thread_id).where(
+                MessageRow.thread_id.is_not(None), _message_search(q)
+            )
+        ),
+    )
