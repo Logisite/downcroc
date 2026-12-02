@@ -28,8 +28,30 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the web bundle
+        shell: bash
+        run: |
+          cd web
+          pnpm install --no-frozen-lockfile
+          pnpm build
+          cd ..
+          rm -rf src/downcroc/web/dist
+          cp -R web/dist src/downcroc/web/dist
       - name: Build the wheel
         run: uv build
+      - name: Export and check the API contract
+        run: uv run --python 3.14 python scripts/openapi_contract.py --output openapi.json --previous ${{ github.workspace }}/.previous-openapi.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi-json
+          path: openapi.json
+          if-no-files-found: error
       - name: Install the wheel on Linux
         if: runner.os != 'Windows'
         run: |

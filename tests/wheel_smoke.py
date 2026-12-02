@@ -64,6 +64,7 @@ def _check_required(names: list[str], label: str) -> None:
         "downcroc/providers/declarations/generic.toml",
         "downcroc/store/db/migrations/env.py",
         "downcroc/store/db/migrations/versions/270c3f4beeb9_initial_schema.py",
+        "downcroc/web/dist/index.html",
     ):
         if not any(name.endswith(suffix) for name in names):
             _fail(f"{label} is missing {suffix}")
@@ -174,6 +175,7 @@ def _smoke_daemon(executable: str, expected: str) -> None:
                 _fail(f"health reported version {health.get('version')!r}")
             if health.get("status") != "ok":
                 _fail(f"health reported {health!r}")
+            _smoke_web(port, root / "state" / "downcroc" / "daemon.token")
         finally:
             _run([executable, "service", "stop"], env=environment)
         _check_database(root / "data" / "downcroc" / "downcroc.db")
@@ -204,6 +206,91 @@ def main(argv: list[str] | None = None) -> int:
     _smoke_daemon(executable, expected)
     print(f"wheel smoke passed for downcroc {expected}")
     return 0
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _call(
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict | None = None,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, dict, str]:
+    data = None if body is None else json.dumps(body).encode()
+    request = urllib.request.Request(
+        url, data=data, method=method, headers=headers or {}
+    )
+    if data is not None:
+        request.add_header("Content-Type", "application/json")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    try:
+        with opener.open(request, timeout=10) as response:
+            payload = response.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(payload or "null")
+            except json.JSONDecodeError:
+                parsed = {"_raw": payload}
+            return (
+                response.status,
+                parsed if isinstance(parsed, dict) else {"_list": parsed},
+                response.headers.get("Set-Cookie", "")
+                or response.headers.get("set-cookie", ""),
+            )
+    except urllib.error.HTTPError as error:
+        payload = error.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(payload or "null")
+        except json.JSONDecodeError:
+            parsed = {"_raw": payload}
+        return (
+            error.code,
+            parsed if isinstance(parsed, dict) else {"_list": parsed},
+            error.headers.get("Set-Cookie", "") or "",
+        )
+    except urllib.error.URLError as error:
+        return 503, {"error": "unavailable", "detail": str(error)}, ""
+
+
+def _nonce_from_url(url: str) -> str | None:
+    from urllib.parse import parse_qs, urlparse
+
+    return (parse_qs(urlparse(url).query).get("nonce") or [None])[0]
+
+
+def _smoke_web(port: int, token_file: Path) -> None:
+    base = f"http://127.0.0.1:{port}"
+    status, _body, _set = _call(base + "/")
+    if status != 200:
+        _fail(f"GET / returned {status}")
+    try:
+        token = token_file.read_text(encoding="ascii").strip()
+    except OSError as error:
+        _fail(f"cannot read daemon token: {error}")
+    status, body, _set = _call(
+        base + "/api/ui/handoff",
+        method="POST",
+        body={},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if status != 200:
+        _fail(f"handoff failed: {status} {body}")
+    nonce = body.get("nonce") or _nonce_from_url(str(body.get("url") or ""))
+    if not nonce:
+        _fail(f"handoff returned no nonce: {body}")
+    status, _loc, set_cookie = _call(base + "/login?nonce=" + nonce)
+    cookie = ";".join(
+        part.split(";", 1)[0] for part in set_cookie.split(",") if part.strip()
+    )
+    status, _body, _set = _call(base + "/api/ui/session", headers={"Cookie": cookie})
+    if status != 200:
+        _fail(f"session not established: {status} {_body} {set_cookie}")
+    status, dashboard, _set = _call(base + "/api/status", headers={"Cookie": cookie})
+    if status != 200 or dashboard.get("state") != "running":
+        _fail(f"dashboard data missing: {status} {dashboard}")
 
 
 if __name__ == "__main__":

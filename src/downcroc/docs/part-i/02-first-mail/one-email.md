@@ -105,3 +105,6 @@ Part II.
   [../part-ii/09-job/job.md](../part-ii/09-job/job.md)
 ⤷ connecting a mailbox so it is ready to send:
   [../01-starting/connect-a-mailbox.md](../01-starting/connect-a-mailbox.md)
+
+
+For a browser, run `downcroc ui`. The daemon serves the web client and signs in with a one-time link; see `downcroc ui`.

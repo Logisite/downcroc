@@ -69,5 +69,7 @@ def run(args: object) -> int:
         "openapi.exported",
         path=destination,
         routes=len(document.get("paths", {})),
+        paths=len(document.get("paths", {})),
+        bytes=len(text.encode("utf-8")),
     )
     return 0

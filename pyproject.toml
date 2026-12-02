@@ -51,8 +51,14 @@ Documentation = "https://github.com/Logisite/downcroc#readme"
 Changelog = "https://github.com/Logisite/downcroc/blob/master/CHANGELOG.md"
 
 [build-system]
-requires = ["uv_build>=0.12.18,<0.13.0"]
-build-backend = "uv_build"
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+downcroc = ["**/*.html", "**/*.toml", "**/*.md", "**/*.json", "**/*.txt", "**/*.yaml", "**/*.yml", "**/*.csv"]
 
 [dependency-groups]
 build = [

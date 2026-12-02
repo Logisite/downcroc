@@ -77,3 +77,29 @@ Common flags: `--json`, `--no-input`, `--wide`, `--full`, `--glyphs {auto,nerd,a
 
 - [../01-service/service.md](../01-service/service.md) — start and stop the daemon
 - [../02-status/status.md](../02-status/status.md) — daemon health
+
+
+## Web surface
+
+The browser client is served as a static SPA from `src/downcroc/web/dist`. The
+same loopback `/api` backs it; there is no `/ui/api`. Browser sessions use a
+cookie plus `X-CSRF` for writes; CLI and extensions keep bearer tokens. See
+`plan/20-web-daemon-api.md`.
+
+- Mail: `POST /api/mail/send`, `POST /api/mail/attachments`,
+  `GET /api/jobs/{id}/preview`, `POST /api/mail/preview`.
+- Staged uploads: `POST /api/uploads`, `DELETE /api/uploads/{id}`.
+- Drafts: `GET /api/drafts`, `POST /api/drafts`, `PATCH /api/drafts/{id}`,
+  `DELETE /api/drafts/{id}`, `POST /api/drafts/{id}/send`.
+- Inbox: `POST /api/threads/{id}/state`, `GET /api/threads/{id}/timeline`.
+- Operations: `GET /api/logs`, `GET /api/templates`, `GET /api/backups`.
+
+## Packaging
+
+`web/` is a Vite + SolidJS package. Release builds run `pnpm install && pnpm
+build` in `web/`, copy `web/dist` to `src/downcroc/web/dist`, then `uv build`.
+Without a bundle the daemon renders a missing-bundle page; the CLI and API keep
+working. `PYTHONPATH`-only Python development does not require Node.js. The
+published `openapi.json` is the generated contract. `openapi.exported` carries
+`paths` and `bytes`. Contract checks fail the build on unexpected operation
+removals.
