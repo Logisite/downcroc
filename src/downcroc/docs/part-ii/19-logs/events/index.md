@@ -36,6 +36,7 @@ Credential-like fields (passwords, tokens, secrets, authorization material) are 
 - [backfill.md](backfill.md) — Gmail thread id backfill lifecycle, lookups, and retries.
 - [extensions.md](extensions.md) — extension lifecycle, capability calls, denials, and restarts.
 - [uploads.md](uploads.md) — staged-upload spool events.
+- [mail.md](mail.md) — browser mail send and threaded reply events.
 
 ## Notes
 

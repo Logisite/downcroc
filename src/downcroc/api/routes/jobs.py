@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+import mimetypes
+from email.parser import BytesParser
+from email.policy import SMTP
+from email.utils import getaddresses
+
 from fastapi import APIRouter, Query, Request, Response
 
 from downcroc.api.actions import ActionBuilder
@@ -14,8 +19,10 @@ from downcroc.api.schemas.jobs import (
     ReassignRequest,
     SendAttemptOut,
 )
+from downcroc.api.schemas.mail import JobPreviewOut, PreviewAttachmentOut
 from downcroc.core.bootstrap import Services
 from downcroc.core.portability import Selection
+from downcroc.mail.mime.builder import OutgoingAttachment
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -57,7 +64,8 @@ def list_jobs(
 
 @router.post("", response_model=JobOut, status_code=201)
 def create_job(body: JobCreate, request: Request) -> JobOut:
-    job = _services(request).outbound.create(
+    services = _services(request)
+    job = services.outbound.create(
         account_id=body.account_id,
         recipient=body.recipient,
         recipient_name=body.recipient_name,
@@ -65,8 +73,27 @@ def create_job(body: JobCreate, request: Request) -> JobOut:
         text=body.text,
         html=body.html,
         batch_id=body.batch_id,
+        client_request_id=body.client_request_id,
+        thread_root_job_id=body.thread_id,
+        attachments=_attachment_parts(services, body.attachments),
     )
-    return JobOut.of(job, envelope=ActionBuilder(_services(request)).job(job))
+    return JobOut.of(job, envelope=ActionBuilder(services).job(job))
+
+
+def _attachment_parts(services, ids: list[str]) -> tuple[OutgoingAttachment, ...]:
+    parts = []
+    for attachment_id in ids:
+        payload = services.content.read_bytes(attachment_id)
+        filename = attachment_id.rsplit("/", 1)[-1].split("-", 1)[-1]
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        parts.append(
+            OutgoingAttachment(
+                filename=filename,
+                content_type=content_type,
+                payload=payload,
+            )
+        )
+    return tuple(parts)
 
 
 @router.get("/deletion", response_model=JobDeletionOut)
@@ -188,4 +215,36 @@ async def send_job(job_id: str, request: Request) -> JobOut:
         job,
         services.capacity.job_eta(job),
         envelope=ActionBuilder(services).job(job),
+    )
+
+
+@router.get("/{job_id}/preview", response_model=JobPreviewOut)
+def job_preview(job_id: str, request: Request) -> JobPreviewOut:
+    services = _services(request)
+    job = services.outbound.get(job_id)
+    wire = services.content.read_bytes(job.body_ref)
+    message = BytesParser(policy=SMTP).parsebytes(wire)
+    plain = message.get_body(preferencelist=("plain",))
+    html = message.get_body(preferencelist=("html",))
+    attachments = []
+    for part in message.iter_attachments():
+        payload = part.get_payload(decode=True) or b""
+        attachments.append(
+            PreviewAttachmentOut(
+                filename=part.get_filename() or "attachment",
+                content_type=part.get_content_type(),
+                size=len(payload),
+                content_id=(part.get("Content-ID") or "").strip("<>") or None,
+                inline=part.get_content_disposition() == "inline",
+            )
+        )
+    return JobPreviewOut(
+        job_id=job.id,
+        recipient=job.recipient,
+        subject=str(message.get("Subject") or job.subject),
+        text=plain.get_content() if plain is not None else "",
+        html=html.get_content() if html is not None else None,
+        attachments=attachments,
+        cc=[a for _n, a in getaddresses(message.get_all("Cc", []))],
+        bcc=[a for _n, a in getaddresses(message.get_all("Bcc", []))],
     )

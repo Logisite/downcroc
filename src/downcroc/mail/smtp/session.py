@@ -111,9 +111,11 @@ class SmtpSession:
     async def send(self, recipient: str, message: bytes) -> SmtpSendResult:
         client = self._require()
         started = time.monotonic()
+        recipients, wire = _smtp_recipients(message, recipient)
         try:
             await client.mail(self._account.address, timeout=self._timeout_s)
-            await client.rcpt(recipient, timeout=self._timeout_s)
+            for address in recipients:
+                await client.rcpt(address, timeout=self._timeout_s)
         except aiosmtplib.SMTPAuthenticationError as error:
             raise SmtpAuthFailure(f"smtp_{error.code}", _text(error.message)) from error
         except aiosmtplib.SMTPResponseException as error:
@@ -125,7 +127,7 @@ class SmtpSession:
                 transient=True,
             ) from error
         try:
-            response = await client.data(message, timeout=self._timeout_s)
+            response = await client.data(wire, timeout=self._timeout_s)
         except aiosmtplib.SMTPResponseException as error:
             raise _response_failure(error.code, _text(error.message)) from error
         except (aiosmtplib.SMTPException, OSError, TimeoutError) as error:
@@ -165,6 +167,24 @@ class SmtpSession:
         if self._client is None:
             raise SmtpFailure("smtp_network", "the session is closed", transient=True)
         return self._client
+
+
+def _smtp_recipients(message: bytes, fallback: str) -> tuple[list[str], bytes]:
+    from email.parser import BytesParser
+    from email.policy import SMTP
+    from email.utils import getaddresses
+
+    parsed = BytesParser(policy=SMTP).parsebytes(message)
+    addresses: list[str] = []
+    for header in ("To", "Cc", "Bcc"):
+        for _name, address in getaddresses(parsed.get_all(header, [])):
+            if address and address not in addresses:
+                addresses.append(address)
+    if not addresses and fallback:
+        addresses.append(fallback)
+    if "Bcc" in parsed:
+        del parsed["Bcc"]
+    return addresses, parsed.as_bytes()
 
 
 @dataclass

@@ -36,6 +36,7 @@ def to_job(row: JobRow) -> Job:
         sent_at=row.sent_at,
         paused_at=row.paused_at,
         paused_reason=row.paused_reason,
+        client_request_id=getattr(row, "client_request_id", None),
     )
 
 
@@ -69,4 +70,5 @@ def to_row(job: NewJob) -> JobRow:
         created_at=job.created_at,
         updated_at=job.created_at,
         sent_at=None,
+        client_request_id=job.client_request_id,
     )

@@ -52,6 +52,7 @@ class Job:
     paused_at: str | None = None
     paused_reason: str | None = None
     delivered_message_id: str | None = None
+    client_request_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -75,3 +76,4 @@ class NewJob:
     thread_root_job_id: str | None = None
     state: JobState = JobState.QUEUED
     delivered_message_id: str | None = None
+    client_request_id: str | None = None

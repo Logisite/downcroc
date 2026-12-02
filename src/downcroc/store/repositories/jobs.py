@@ -145,6 +145,13 @@ class JobRepo(JobSenderRepo, JobStateRepo):
             )
             return [to_job(row) for row in rows]
 
+    def get_by_client_request_id(self, client_request_id: str) -> Job | None:
+        with self._sessions() as session:
+            row = session.scalar(
+                select(JobRow).where(JobRow.client_request_id == client_request_id)
+            )
+            return to_job(row) if row is not None else None
+
     def message_id_exists(self, message_id: str) -> bool:
         with self._sessions() as session:
             row = session.scalar(

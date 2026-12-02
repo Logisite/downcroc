@@ -4,6 +4,7 @@ from downcroc.core.outbound.jobs.create import is_manual_batch
 from downcroc.core.outbound.jobs.manual import ManualJobs
 from downcroc.domain.errors import DomainError
 from downcroc.domain.jobs import Job
+from downcroc.mail.mime.builder import OutgoingAttachment
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.store.repositories.jobs import JobRepo
 
@@ -23,6 +24,15 @@ class JobFacade:
         text: str,
         html: str | None,
         batch_id: str = "manual",
+        client_request_id: str | None = None,
+        cc: tuple[str, ...] = (),
+        bcc: tuple[str, ...] = (),
+        in_reply_to: str | None = None,
+        references: tuple[str, ...] = (),
+        thread_root_job_id: str | None = None,
+        parent_job_id: str | None = None,
+        attachments: tuple[OutgoingAttachment, ...] = (),
+        vars_json: str = "{}",
     ) -> Job:
         try:
             job = self._manual.create(
@@ -33,6 +43,15 @@ class JobFacade:
                 text=text,
                 html=html,
                 batch_id=batch_id,
+                client_request_id=client_request_id,
+                cc=cc,
+                bcc=bcc,
+                in_reply_to=in_reply_to,
+                references=references,
+                thread_root_job_id=thread_root_job_id,
+                parent_job_id=parent_job_id,
+                attachments=attachments,
+                vars_json=vars_json,
             )
         except DomainError as error:
             self._log.warning(

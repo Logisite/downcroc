@@ -10,7 +10,11 @@ from downcroc.core.transports.seats import SlotPlan
 from downcroc.domain.accounts import Account
 from downcroc.domain.errors import AccountNeedsReauth, CredentialMissing, InvalidJob
 from downcroc.domain.jobs import Job, NewJob
-from downcroc.mail.mime.builder import build_message, mint_message_id
+from downcroc.mail.mime.builder import (
+    OutgoingAttachment,
+    build_message,
+    mint_message_id,
+)
 from downcroc.runtime.clock import utc_now
 from downcroc.runtime.ids import new_id
 from downcroc.store.content import ContentStore
@@ -52,6 +56,15 @@ class ManualJobs:
         text: str,
         html: str | None,
         batch_id: str = "manual",
+        client_request_id: str | None = None,
+        cc: tuple[str, ...] = (),
+        bcc: tuple[str, ...] = (),
+        in_reply_to: str | None = None,
+        references: tuple[str, ...] = (),
+        thread_root_job_id: str | None = None,
+        parent_job_id: str | None = None,
+        attachments: tuple[OutgoingAttachment, ...] = (),
+        vars_json: str = "{}",
     ) -> Job:
         account = self._accounts.get(account_id)
         require_usable(account)
@@ -85,6 +98,11 @@ class ManualJobs:
             text=text,
             html=html,
             message_id=message_id,
+            in_reply_to=in_reply_to,
+            references=references,
+            attachments=attachments,
+            cc=cc,
+            bcc=bcc,
         )
         stored = self._content.put_job_message(job_id, payload)
         return self._jobs.create(
@@ -94,11 +112,14 @@ class ManualJobs:
                 account_id=account.id,
                 recipient=recipient,
                 recipient_name=recipient_name,
-                vars_json="{}",
+                vars_json=vars_json,
                 subject=subject,
                 body_ref=stored.path,
                 message_id=message_id,
                 created_at=utc_now(),
+                parent_job_id=parent_job_id,
+                thread_root_job_id=thread_root_job_id,
+                client_request_id=client_request_id,
             )
         )
 

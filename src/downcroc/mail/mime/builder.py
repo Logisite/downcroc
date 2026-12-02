@@ -45,6 +45,8 @@ def build_message(
     in_reply_to: str | None = None,
     references: tuple[str, ...] = (),
     attachments: tuple[OutgoingAttachment, ...] = (),
+    cc: tuple[str, ...] = (),
+    bcc: tuple[str, ...] = (),
 ) -> bytes:
     message = EmailMessage(policy=SMTP)
     _set_headers(
@@ -59,6 +61,10 @@ def build_message(
         in_reply_to=in_reply_to,
         references=references,
     )
+    if cc:
+        message["Cc"] = ", ".join(cc)
+    if bcc:
+        message["Bcc"] = ", ".join(bcc)
     message.set_content(text, subtype="plain", charset="utf-8")
     if html:
         message.add_alternative(html, subtype="html", charset="utf-8")

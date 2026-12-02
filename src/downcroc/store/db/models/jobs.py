@@ -27,6 +27,12 @@ class JobRow(Base):
             sqlite_where=text("source_key IS NOT NULL"),
         ),
         Index(
+            "ux_jobs_client_request_id",
+            "client_request_id",
+            unique=True,
+            sqlite_where=text("client_request_id IS NOT NULL"),
+        ),
+        Index(
             "ux_jobs_parent_step",
             "parent_job_id",
             "step_key",
@@ -72,3 +78,4 @@ class JobRow(Base):
     sent_at: Mapped[str | None] = mapped_column(Text)
     paused_at: Mapped[str | None] = mapped_column(Text)
     paused_reason: Mapped[str | None] = mapped_column(Text)
+    client_request_id: Mapped[str | None] = mapped_column(Text)

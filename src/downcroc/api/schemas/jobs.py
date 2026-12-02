@@ -16,6 +16,9 @@ class JobCreate(BaseModel):
     text: str = Field(default="", max_length=1_000_000)
     html: str | None = Field(default=None, max_length=1_000_000)
     batch_id: str = Field(default="manual", min_length=1, max_length=64)
+    client_request_id: str | None = Field(default=None, max_length=128)
+    thread_id: str | None = Field(default=None, max_length=128)
+    attachments: list[str] = Field(default_factory=list, max_length=100)
 
 
 class JobDeleteOut(BaseModel):
@@ -128,6 +131,9 @@ class JobOut(ActionsMixin):
     paused_at: str | None = None
     paused_reason: str | None = None
     eta: dict[str, object] | None = None
+    client_request_id: str | None = None
+    thread_id: str | None = None
+    idempotent: bool = False
 
     @classmethod
     def of(
@@ -136,6 +142,7 @@ class JobOut(ActionsMixin):
         eta: dict[str, object] | None = None,
         *,
         envelope: Envelope | None = None,
+        idempotent: bool = False,
     ) -> JobOut:
         extra = envelope.as_kwargs() if envelope is not None else {}
         error = None
@@ -171,5 +178,8 @@ class JobOut(ActionsMixin):
             paused_at=job.paused_at,
             paused_reason=job.paused_reason,
             eta=eta,
+            client_request_id=job.client_request_id,
+            thread_id=job.thread_root_job_id,
+            idempotent=idempotent,
             **extra,
         )
