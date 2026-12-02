@@ -13,6 +13,7 @@ from downcroc.api.schemas.backups import (
     RestoreRequest,
 )
 from downcroc.core.bootstrap import Services
+from downcroc.uploads.service import require_one_of
 
 router = APIRouter(prefix="/api", tags=["backup"])
 
@@ -41,7 +42,15 @@ def request_restore(
     body: RestoreRequest,
     background: BackgroundTasks,
 ) -> RestorePendingOut:
-    outcome = _services(request).restore.request(Path(body.path))
+    services = _services(request)
+    require_one_of(path=body.path, upload_id=body.upload_id)
+    if body.upload_id:
+        source = services.uploads.resolve_restore(body.upload_id)
+    else:
+        source = Path(body.path or "")
+    outcome = services.restore.request(source)
+    if body.upload_id:
+        services.uploads.mark_restore_requested(body.upload_id)
     background.add_task(
         _stop_after_response,
         request.app.state.request_shutdown,

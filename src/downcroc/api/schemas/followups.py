@@ -11,7 +11,8 @@ from downcroc.core.followups.status import StatusReport, StepStatus
 class FollowUpDeclareRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    path: str = Field(min_length=1, max_length=4096)
+    path: str | None = Field(default=None, max_length=4096)
+    upload_id: str | None = Field(default=None, max_length=128)
     kind: Literal["shared", "payload"] | None = None
     version: int | None = Field(default=None, ge=1)
     dry_run: bool = False

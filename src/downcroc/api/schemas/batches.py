@@ -23,7 +23,8 @@ from .jobs import JobOut, ReassignSkipped
 class BatchSubmit(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    path: str = Field(min_length=1, max_length=4096)
+    path: str | None = Field(default=None, max_length=4096)
+    upload_id: str | None = Field(default=None, max_length=128)
     template: str | None = Field(default=None, max_length=64)
     account: str | None = Field(default=None, max_length=64)
     key: str | None = Field(default=None, min_length=1, max_length=128)

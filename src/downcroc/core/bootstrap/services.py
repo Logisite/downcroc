@@ -43,6 +43,7 @@ if TYPE_CHECKING:
     from downcroc.store.repositories.quota import QuotaRepo
     from downcroc.store.repositories.send_attempts import SendAttemptRepo
     from downcroc.store.repositories.thread_backfill import ThreadBackfillRepo
+    from downcroc.uploads import UploadsService
 
 
 @dataclass
@@ -87,6 +88,7 @@ class Services:
     config: ConfigService
     connectivity_state: ConnectivityState
     connectivity: ConnectivityMonitor
+    uploads: UploadsService
     extensions: ExtensionHost | None = None
 
     def close(self) -> None:

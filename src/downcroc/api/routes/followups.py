@@ -11,6 +11,7 @@ from downcroc.api.schemas.followups import (
     FollowUpStatusOut,
 )
 from downcroc.core.bootstrap import Services
+from downcroc.uploads.service import require_one_of
 
 router = APIRouter(prefix="/api/batches", tags=["followups"])
 outlook_router = APIRouter(prefix="/api/followups", tags=["followups"])
@@ -37,10 +38,14 @@ def declare_followup(
     request: Request,
 ) -> FollowUpStatusOut:
     services = _services(request)
+    require_one_of(path=body.path, upload_id=body.upload_id)
+    source = body.path
+    if body.upload_id:
+        source = str(services.uploads.resolve_source_file(body.upload_id))
     report = services.followups.declare(
         batch_id,
         step,
-        path=body.path,
+        path=source or "",
         kind=body.kind,
         version=body.version,
         dry_run=body.dry_run,

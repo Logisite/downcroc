@@ -38,7 +38,8 @@ class BackupOut(BaseModel):
 class RestoreRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    path: str = Field(min_length=1)
+    path: str | None = Field(default=None, min_length=1)
+    upload_id: str | None = Field(default=None, max_length=128)
 
 
 class RestorePendingOut(BaseModel):

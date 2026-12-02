@@ -41,6 +41,7 @@ from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.runtime.paths import Paths
 from downcroc.store.db.migrate import MigrationFailed
+from downcroc.uploads.api import router as uploads_router
 from downcroc.version import API_VERSION, __version__
 from downcroc.web import hosting
 from downcroc.web.api import router as web_router
@@ -93,6 +94,7 @@ def create_app(
         services.retention.start()
         services.config.start()
         services.backfill.start()
+        services.uploads.start()
         log.info(
             "daemon.ready",
             port=settings.daemon.port,
@@ -109,6 +111,7 @@ def create_app(
             await services.retention.stop()
             await services.dispatcher.stop()
             await services.backfill.stop()
+            await services.uploads.stop()
             await services.auth_preflight.stop()
             await services.outbound.close_sessions("shutdown")
             services.inbound.stop_all("shutdown")
@@ -173,6 +176,7 @@ def create_app(
     app.include_router(events.router)
     app.include_router(extension_router)
     app.include_router(web_router)
+    app.include_router(uploads_router)
 
     @app.get("/{full_path:path}", include_in_schema=False)
     def web_shell(full_path: str, request: Request) -> Response:

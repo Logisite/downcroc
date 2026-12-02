@@ -23,6 +23,7 @@ from downcroc.extensions.build import build_host
 from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.runtime.paths import Paths
+from downcroc.uploads import UploadsService
 
 
 def build(settings: Settings, paths: Paths, log: EventLogger) -> Services:
@@ -79,6 +80,7 @@ def build(settings: Settings, paths: Paths, log: EventLogger) -> Services:
     )
     services = Services(
         engine=foundation.engine,
+        uploads=UploadsService(paths.state / "uploads", settings, foundation.log),
         sessions=foundation.sessions,
         events=foundation.events,
         bus=foundation.bus,

@@ -19,6 +19,7 @@ from downcroc.api.schemas.batches import (
 from downcroc.api.schemas.holds import AllPauseRequest, PauseRequest, ResumeRequest
 from downcroc.core.bootstrap import Services
 from downcroc.domain.batches import Batch
+from downcroc.uploads.service import require_one_of
 
 
 def _recent_key(batch: Batch, summary: dict[str, object] | None) -> tuple[str, str]:
@@ -36,6 +37,13 @@ def _stale_key(batch: Batch, summary: dict[str, object] | None) -> tuple[str, st
     if not activity:
         return ("", batch.created_at or "", batch.id)
     return (activity, batch.created_at or "", batch.id)
+
+
+def _batch_source(request: Request, body: BatchSubmit) -> str:
+    require_one_of(path=body.path, upload_id=body.upload_id)
+    if body.upload_id:
+        return str(_services(request).uploads.resolve_batch_input(body.upload_id))
+    return body.path or ""
 
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
@@ -93,12 +101,15 @@ def resume_batch(
 def submit_batch(
     body: BatchSubmit, request: Request, response: Response
 ) -> BatchDetailOut:
-    detail = _services(request).batches.submit(
-        body.path, body.template, body.account, body.key
-    )
+    services = _services(request)
+    upload_id = body.upload_id
+    source = _batch_source(request, body)
+    detail = services.batches.submit(source, body.template, body.account, body.key)
+    if upload_id:
+        services.uploads.discard_upload_id(upload_id, reason="consumed")
     if detail.reused:
         response.status_code = 200
-    capacity = _services(request).capacity
+    capacity = services.capacity
     return BatchDetailOut.from_detail(
         detail,
         capacity.batch_eta(detail.batch),
@@ -107,7 +118,7 @@ def submit_batch(
             account_ids=[detail.batch.account_id] if detail.batch.account_id else None,
             pinned=detail.batch.account_id is not None,
         ),
-        envelope=ActionBuilder(_services(request)).batch(detail.batch),
+        envelope=ActionBuilder(services).batch(detail.batch),
     )
 
 
@@ -118,10 +129,13 @@ def preview_batch(
     key: str | None = None,
     all: bool = False,
 ) -> PreviewOut:
-    preview = _services(request).batches.preview(
-        body.path, body.template, key, body.account, all
-    )
-    capacity = _services(request).capacity
+    services = _services(request)
+    upload_id = body.upload_id
+    source = _batch_source(request, body)
+    preview = services.batches.preview(source, body.template, key, body.account, all)
+    if upload_id:
+        services.uploads.discard_upload_id(upload_id, reason="consumed")
+    capacity = services.capacity
     account_ids = [body.account] if body.account else None
     return PreviewOut.of(
         preview,
