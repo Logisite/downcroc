@@ -8,6 +8,7 @@ from downcroc.store.db.models.attempts import AttemptRow
 from downcroc.store.db.models.base import Base
 from downcroc.store.db.models.batches import BatchRow
 from downcroc.store.db.models.dispatch import FailedJobRow, QuotaBucketRow
+from downcroc.store.db.models.drafts import DraftRow
 from downcroc.store.db.models.events import EventRow
 from downcroc.store.db.models.extensions import (
     ExtensionApprovalRow,
@@ -38,6 +39,7 @@ __all__ = [
     "Base",
     "BatchCounterRow",
     "BatchRow",
+    "DraftRow",
     "EventRow",
     "ExtensionApprovalRow",
     "ExtensionKvRow",

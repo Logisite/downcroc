@@ -5,7 +5,7 @@ import mimetypes
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from downcroc.api.schemas.mail import MailSend
+from downcroc.api.schemas.mail import MailPreview, MailSend
 from downcroc.core.accounts.eligibility import AccountEligibility
 from downcroc.core.bootstrap import Services
 from downcroc.core.dispatch.eligibility import inside_window
@@ -207,6 +207,96 @@ class MailService:
             )
         return tuple(parts)
 
+    async def preview(self, body: MailPreview) -> dict[str, object]:
+        reply = self._resolve_reply(body)  # type: ignore[arg-type]
+        account = self._preview_account(body, reply)
+        recipient = _recipient(body, reply, account)  # type: ignore[arg-type]
+        subject = _subject(body, reply)  # type: ignore[arg-type]
+        attachments = self._attachments(body.attachment_ids)
+        cc = tuple(_cc_addresses(body, reply, account, recipient))  # type: ignore[arg-type]
+        blockers = self._preview_blockers(account, recipient, body, reply)
+        eta = None
+        if account is not None:
+            eta = self._services.capacity.selection(
+                1,
+                account_ids=[account.id],
+                pinned=account.id is not None,
+            )
+        return {
+            "subject": subject,
+            "text": body.text,
+            "html": body.html,
+            "recipient": recipient,
+            "cc": list(cc),
+            "bcc": [_normalize(item) for item in body.bcc],
+            "attachments": [
+                {
+                    "filename": item.filename,
+                    "content_type": item.content_type,
+                    "size": len(item.payload),
+                    "inline": item.inline,
+                    "content_id": item.content_id,
+                }
+                for item in attachments
+            ],
+            "warnings": [],
+            "blockers": [b.model_dump() for b in blockers],
+            "eta": eta,
+            "in_reply_to": reply.in_reply_to if reply else None,
+            "references": list(reply.references) if reply else [],
+            "thread_root_job_id": reply.thread_root_job_id if reply else None,
+            "parent_job_id": reply.parent_job_id if reply else None,
+        }
+
+    def _preview_account(self, body: MailPreview, reply) -> Account | None:
+        account_id = body.account_id or (reply.account_id if reply else None)
+        if account_id is None:
+            return None
+        try:
+            return self._services.accounts.get(account_id)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _preview_blockers(
+        self, account: Account | None, recipient: str, body: MailPreview, reply
+    ) -> list:
+        blockers: list = []
+        if self._services.vault.status().state != "unlocked":
+            blockers.append(
+                _blocker("vault_locked", "unlock the vault before sending", "unlock")
+            )
+        if account is None:
+            blockers.append(_blocker("account_state", "no sending account", "accounts"))
+            return blockers
+        if account.paused_at is not None:
+            blockers.append(_blocker("hold_active", "the account is paused", "resume"))
+        if account.archived_at is not None:
+            blockers.append(
+                _blocker("account_state", "the account is archived", "unarchive")
+            )
+        if account.status.value != "connected":
+            blockers.append(
+                _blocker("account_state", "connect the account first", "connect")
+            )
+        if self._services.holds.service_state().paused:
+            blockers.append(_blocker("hold_active", "sending is paused", "resume"))
+        if self._services.holds.holds(account_id=account.id):
+            blockers.append(_blocker("hold_active", "sending is paused", "resume"))
+        policy = self._services.policy.effective(account)
+        day = datetime.now(UTC).date().isoformat()
+        available = self._services.quota.available(
+            account.id, day, policy.daily_allowance
+        )
+        if available <= 0:
+            blockers.append(
+                _blocker("quota_exhausted", "no quota left today", "policy")
+            )
+        if not inside_window(policy, datetime.now(UTC)):
+            blockers.append(
+                _blocker("window_closed", "the send window is closed", "policy")
+            )
+        return blockers
+
 
 @dataclass(frozen=True)
 class _Reply:
@@ -219,6 +309,12 @@ class _Reply:
     subject: str
     own_addresses: tuple[str, ...] = ()
     participants: tuple[str, ...] = ()
+
+
+def _blocker(code: str, message: str, next_step: str | None = None):
+    from downcroc.api.schemas.actions import BlockerOut
+
+    return BlockerOut(code=code, message=message, next_step=next_step)
 
 
 def _last_inbound(summaries, messages) -> Message | None:

@@ -37,6 +37,7 @@ Credential-like fields (passwords, tokens, secrets, authorization material) are 
 - [extensions.md](extensions.md) — extension lifecycle, capability calls, denials, and restarts.
 - [uploads.md](uploads.md) — staged-upload spool events.
 - [mail.md](mail.md) — browser mail send and threaded reply events.
+- [drafts.md](drafts.md) — server-side draft events.
 
 ## Notes
 

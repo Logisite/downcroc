@@ -7,7 +7,12 @@ from fastapi import APIRouter, File, Request, UploadFile
 
 from downcroc.api.actions import ActionBuilder
 from downcroc.api.schemas.jobs import JobOut
-from downcroc.api.schemas.mail import MailAttachmentOut, MailSend
+from downcroc.api.schemas.mail import (
+    MailAttachmentOut,
+    MailPreview,
+    MailPreviewOut,
+    MailSend,
+)
 from downcroc.core.bootstrap import Services
 from downcroc.core.mail_send import MailService
 from downcroc.domain.errors import BatchInvalid
@@ -17,6 +22,13 @@ router = APIRouter(prefix="/api/mail", tags=["mail"])
 
 def _services(request: Request) -> Services:
     return request.app.state.services
+
+
+@router.post("/preview", response_model=MailPreviewOut)
+async def preview_mail(request: Request, body: MailPreview) -> MailPreviewOut:
+    services = _services(request)
+    rendered = await MailService(services, request.app.state.log).preview(body)
+    return MailPreviewOut(**rendered)
 
 
 @router.post("/send", response_model=JobOut)

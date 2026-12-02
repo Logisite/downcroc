@@ -21,6 +21,7 @@ from downcroc.api.routes import (
     batches,
     config,
     doctor,
+    drafts,
     events,
     failed,
     followups,
@@ -37,6 +38,7 @@ from downcroc.api.routes import (
     vault,
 )
 from downcroc.core.bootstrap import build
+from downcroc.drafts import DraftRepo
 from downcroc.extensions.api import router as extension_router
 from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging.setup import EventLogger
@@ -83,6 +85,7 @@ def create_app(
             raise
         app.state.services = services
         app.state.config = services.config
+        app.state.drafts = DraftRepo(services.sessions)
         loop = asyncio.get_running_loop()
         services.bus.start(loop)
         host = services.extensions
@@ -176,6 +179,7 @@ def create_app(
     app.include_router(backups.router)
     app.include_router(events.router)
     app.include_router(extension_router)
+    app.include_router(drafts.router)
     app.include_router(mail.router)
     app.include_router(web_router)
     app.include_router(uploads_router)
