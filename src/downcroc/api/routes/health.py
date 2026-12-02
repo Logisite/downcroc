@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.version import API_VERSION, __version__
 
 router = APIRouter(prefix="/api")
@@ -66,6 +67,7 @@ def health(request: Request) -> dict[str, object]:
 
 @router.get("/status")
 def status(request: Request) -> dict[str, object]:
+    envelope = ActionBuilder(request.app.state.services).service()
     return {
         "state": "running",
         "version": __version__,
@@ -78,4 +80,5 @@ def status(request: Request) -> dict[str, object]:
         "vault": _vault(request),
         "sending": _sending_block(request),
         "connectivity": _connectivity(request),
+        **envelope.as_kwargs(),
     }

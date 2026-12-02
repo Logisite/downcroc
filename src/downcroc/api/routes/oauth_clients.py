@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.accounts import AttemptOut
 from downcroc.api.schemas.oauth_clients import (
@@ -53,7 +54,10 @@ def authorize(client_id: str, body: OAuthAuthorize, request: Request) -> Attempt
         client_id,
         body.transport,
     )
-    return AttemptOut.of(attempt)
+    return AttemptOut.of(
+        attempt,
+        envelope=ActionBuilder(request.app.state.services).attempt(attempt),
+    )
 
 
 @router.post("/{client_id}/revoke", response_model=OAuthClientOut)

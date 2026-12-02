@@ -4,6 +4,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.schemas.config import (
     ConfigFieldOut,
     ConfigOut,
@@ -27,7 +28,9 @@ def config_schema(request: Request) -> ConfigSchemaOut:
 
 @router.get("", response_model=ConfigOut)
 def get_config(request: Request) -> ConfigOut:
-    return ConfigOut(**_service(request).snapshot())
+    snapshot = _service(request).snapshot()
+    envelope = ActionBuilder(request.app.state.services).config()
+    return ConfigOut(**snapshot, **envelope.as_kwargs())
 
 
 @router.patch("", response_model=ConfigPatchOut)
@@ -37,7 +40,9 @@ def patch_config(
 ) -> ConfigPatchOut:
     service = _service(request)
     result = service.patch(body)
+    envelope = ActionBuilder(request.app.state.services).config()
     return ConfigPatchOut(
         changed=result.changed,
         config=request.app.state.settings.model_dump(mode="json"),
+        **envelope.as_kwargs(),
     )

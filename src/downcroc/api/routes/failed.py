@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request, Response
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.failures import (
     FailureForgetOut,
@@ -64,7 +65,9 @@ def get_failure(job_id: str, request: Request) -> FailureOut:
 
 @router.post("/{job_id}/retry", response_model=JobOut)
 def retry_failure(job_id: str, request: Request) -> JobOut:
-    return JobOut.of(_services(request).failures.retry(job_id))
+    services = _services(request)
+    job = services.failures.retry(job_id)
+    return JobOut.of(job, envelope=ActionBuilder(services).job(job))
 
 
 @router.delete("/{job_id}", response_model=FailureForgetOut)

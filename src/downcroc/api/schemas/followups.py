@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from downcroc.api.schemas.actions import ActionsMixin, Envelope
 from downcroc.core.followups.status import StatusReport, StepStatus
 
 
@@ -46,19 +47,26 @@ class FollowUpStepOut(BaseModel):
         )
 
 
-class FollowUpStatusOut(BaseModel):
+class FollowUpStatusOut(ActionsMixin):
     batch_id: str
     steps: list[FollowUpStepOut]
     dry_run: bool = False
     changed: bool = False
 
     @classmethod
-    def of(cls, report: StatusReport) -> FollowUpStatusOut:
+    def of(
+        cls,
+        report: StatusReport,
+        *,
+        envelope: Envelope | None = None,
+    ) -> FollowUpStatusOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         return cls(
             batch_id=report.batch_id,
             steps=[FollowUpStepOut.of(row) for row in report.steps],
             dry_run=report.dry_run,
             changed=report.changed,
+            **extra,
         )
 
 
@@ -70,11 +78,12 @@ class FollowUpOutlookItemOut(BaseModel):
     kind: str
     after_days: int
     when: str
+    version: int | None = None
     child_batch_id: str | None = None
     counts: dict[str, int]
     next_due_at: str | None = None
     last_sent_at: str | None = None
 
 
-class FollowUpOutlookOut(BaseModel):
+class FollowUpOutlookOut(ActionsMixin):
     items: list[FollowUpOutlookItemOut]

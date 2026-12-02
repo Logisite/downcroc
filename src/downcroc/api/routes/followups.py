@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.followups import (
     FollowUpDeclareRequest,
@@ -21,7 +22,11 @@ def _services(request: Request) -> Services:
 
 @router.get("/{batch_id}/followups", response_model=FollowUpStatusOut)
 def followup_status(batch_id: str, request: Request) -> FollowUpStatusOut:
-    return FollowUpStatusOut.of(_services(request).followups.status(batch_id))
+    services = _services(request)
+    report = services.followups.status(batch_id)
+    return FollowUpStatusOut.of(
+        report, envelope=ActionBuilder(services).followup(report)
+    )
 
 
 @router.put("/{batch_id}/followups/{step}", response_model=FollowUpStatusOut)
@@ -31,7 +36,8 @@ def declare_followup(
     body: FollowUpDeclareRequest,
     request: Request,
 ) -> FollowUpStatusOut:
-    report = _services(request).followups.declare(
+    services = _services(request)
+    report = services.followups.declare(
         batch_id,
         step,
         path=body.path,
@@ -39,7 +45,9 @@ def declare_followup(
         version=body.version,
         dry_run=body.dry_run,
     )
-    return FollowUpStatusOut.of(report)
+    return FollowUpStatusOut.of(
+        report, envelope=ActionBuilder(services).followup(report)
+    )
 
 
 @router.delete("/{batch_id}/followups/{step}", response_model=FollowUpStatusOut)
@@ -53,10 +61,11 @@ def remove_followup(
 ) -> FollowUpStatusOut:
     if not dry_run:
         require(confirm)
-    report = _services(request).followups.remove(
-        batch_id, step, version=version, dry_run=dry_run
+    services = _services(request)
+    report = services.followups.remove(batch_id, step, version=version, dry_run=dry_run)
+    return FollowUpStatusOut.of(
+        report, envelope=ActionBuilder(services).followup(report)
     )
-    return FollowUpStatusOut.of(report)
 
 
 @router.post(
@@ -71,14 +80,17 @@ def retire_followup(
     version: int | None = Query(default=None, ge=1),
     dry_run: bool = False,
 ) -> FollowUpStatusOut:
-    report = _services(request).followups.retire(
+    services = _services(request)
+    report = services.followups.retire(
         batch_id,
         step,
         version=version,
         confirm=confirm,
         dry_run=dry_run,
     )
-    return FollowUpStatusOut.of(report)
+    return FollowUpStatusOut.of(
+        report, envelope=ActionBuilder(services).followup(report)
+    )
 
 
 @outlook_router.get("/outlook", response_model=FollowUpOutlookOut)
@@ -87,8 +99,12 @@ def followup_outlook(
     due: str | None = Query(default="today"),
 ) -> FollowUpOutlookOut:
     within = _due_within_days(due)
-    items = _services(request).followups.outlook(within)
-    return FollowUpOutlookOut(items=[FollowUpOutlookItemOut(**item) for item in items])
+    services = _services(request)
+    items = services.followups.outlook(within)
+    return FollowUpOutlookOut(
+        items=[FollowUpOutlookItemOut(**item) for item in items],
+        **ActionBuilder(services).outlook(items).as_kwargs(),
+    )
 
 
 def _due_within_days(value: str | None) -> int | None:

@@ -4,6 +4,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from downcroc.api.schemas.actions import ActionsMixin
+
 
 class ConfigFieldOut(BaseModel):
     path: str
@@ -22,13 +24,13 @@ class ConfigSchemaOut(BaseModel):
     fields: list[ConfigFieldOut]
 
 
-class ConfigOut(BaseModel):
+class ConfigOut(ActionsMixin):
     config: dict[str, Any]
     document: dict[str, Any] | None
     path: str
     error: str | None = None
 
 
-class ConfigPatchOut(BaseModel):
+class ConfigPatchOut(ActionsMixin):
     changed: list[str]
     config: dict[str, Any]

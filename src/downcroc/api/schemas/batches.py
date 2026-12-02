@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from downcroc.api.schemas.actions import ActionsMixin, Envelope
 from downcroc.core.batches import (
     BatchDetail,
     Preview,
@@ -93,7 +94,7 @@ class BatchFollowUpsOut(BaseModel):
     last_activity: str | None = None
 
 
-class BatchOut(BaseModel):
+class BatchOut(ActionsMixin):
     id: str
     kind: str
     parent_batch_id: str | None
@@ -124,7 +125,10 @@ class BatchOut(BaseModel):
         counts: dict[str, int],
         eta: dict[str, object] | None = None,
         followups: dict[str, object] | None = None,
+        *,
+        envelope: Envelope | None = None,
     ) -> BatchOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         return cls(
             id=batch.id,
             kind=batch.kind.value,
@@ -148,6 +152,7 @@ class BatchOut(BaseModel):
             paused_reason=batch.paused_reason,
             eta=eta,
             followups=BatchFollowUpsOut(**followups) if followups is not None else None,
+            **extra,
         )
 
 
@@ -193,8 +198,10 @@ class BatchDetailOut(BatchOut):
         detail: BatchDetail,
         eta: dict[str, object] | None = None,
         capacity: dict[str, object] | None = None,
+        *,
+        envelope: Envelope | None = None,
     ) -> BatchDetailOut:
-        base = BatchOut.of(detail.batch, detail.counts, eta)
+        base = BatchOut.of(detail.batch, detail.counts, eta, envelope=envelope)
         return cls(
             **base.model_dump(),
             samples=[SampleOut.of(sample) for sample in detail.samples],

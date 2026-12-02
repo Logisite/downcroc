@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.schemas.holds import PauseRequest, ResumeRequest
 
 router = APIRouter(prefix="/api", tags=["service"])
@@ -22,6 +23,7 @@ def pause(body: PauseRequest, request: Request) -> dict[str, object]:
             "reason": state.sending_paused_reason,
         },
         "changed": changed,
+        **ActionBuilder(request.app.state.services).service().as_kwargs(),
     }
 
 
@@ -31,6 +33,7 @@ def resume(body: ResumeRequest, request: Request) -> dict[str, object]:
     return {
         "sending": {"state": "running" if not state.paused else "paused"},
         "changed": changed,
+        **ActionBuilder(request.app.state.services).service().as_kwargs(),
     }
 
 

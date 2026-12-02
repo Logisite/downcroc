@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.schemas.vault import (
     VaultAccount,
     VaultInit,
@@ -30,7 +31,11 @@ def _out(request: Request) -> VaultOut:
         )
         for account in services.accounts.list()
     ]
-    return VaultOut.of(_service(request).status(), accounts)
+    return VaultOut.of(
+        _service(request).status(),
+        accounts,
+        envelope=ActionBuilder(services).vault(),
+    )
 
 
 @router.get("", response_model=VaultOut)

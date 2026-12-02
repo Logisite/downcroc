@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from downcroc.api.schemas.actions import ActionsMixin, Envelope
 from downcroc.domain.accounts import Account
 from downcroc.domain.attempts import ConnectAttempt
 from downcroc.domain.policy import SendPolicy
@@ -73,7 +74,7 @@ class QuotaOut(BaseModel):
     available: int = 0
 
 
-class AccountOut(BaseModel):
+class AccountOut(ActionsMixin):
     id: str
     provider: str
     address: str
@@ -106,7 +107,9 @@ class AccountOut(BaseModel):
         used: int = 0,
         reserved: int = 0,
         available: int = 0,
+        envelope: Envelope | None = None,
     ) -> AccountOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         owner = account.inbound_source or "imap"
         return cls(
             id=account.id,
@@ -158,6 +161,7 @@ class AccountOut(BaseModel):
                 reserved=reserved,
                 available=available,
             ),
+            **extra,
         )
 
 
@@ -192,7 +196,7 @@ class AccountDeleteOut(BaseModel):
     deleted_jobs: int
 
 
-class AttemptOut(BaseModel):
+class AttemptOut(ActionsMixin):
     id: str
     account_id: str
     kind: str
@@ -203,7 +207,13 @@ class AttemptOut(BaseModel):
     error: str | None
 
     @classmethod
-    def of(cls, attempt: ConnectAttempt) -> AttemptOut:
+    def of(
+        cls,
+        attempt: ConnectAttempt,
+        *,
+        envelope: Envelope | None = None,
+    ) -> AttemptOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         return cls(
             id=attempt.id,
             account_id=attempt.account_id,
@@ -213,6 +223,7 @@ class AttemptOut(BaseModel):
             expires_at=attempt.expires_at,
             created_at=attempt.created_at,
             error=attempt.error,
+            **extra,
         )
 
 

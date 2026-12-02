@@ -293,6 +293,7 @@ class FollowUpService:
             "kind": step.kind,
             "after_days": step.after_days,
             "when": step.when,
+            "version": step.version,
             "child_batch_id": step.child_batch_id,
             "counts": dict(step.counts or {}),
             "next_due_at": step.next_due_at,

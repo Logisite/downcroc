@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from downcroc.api.schemas.actions import ActionsMixin, Envelope
 from downcroc.core.vault import VaultStatus
 
 
@@ -26,7 +27,7 @@ class VaultAccount(BaseModel):
     auth_action: str | None = None
 
 
-class VaultOut(BaseModel):
+class VaultOut(ActionsMixin):
     state: str
     path: str
     unlocked_at: str | None
@@ -35,7 +36,14 @@ class VaultOut(BaseModel):
     accounts: list[VaultAccount]
 
     @classmethod
-    def of(cls, status: VaultStatus, accounts: list[VaultAccount]) -> VaultOut:
+    def of(
+        cls,
+        status: VaultStatus,
+        accounts: list[VaultAccount],
+        *,
+        envelope: Envelope | None = None,
+    ) -> VaultOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         return cls(
             state=status.state,
             path=status.path,
@@ -43,4 +51,5 @@ class VaultOut(BaseModel):
             attempts_left=status.attempts_left,
             retry_after_s=status.retry_after_s,
             accounts=accounts,
+            **extra,
         )

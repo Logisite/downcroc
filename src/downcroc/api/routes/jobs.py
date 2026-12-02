@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request, Response
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.holds import PauseRequest, ResumeRequest
 from downcroc.api.schemas.jobs import (
@@ -46,8 +47,12 @@ def list_jobs(
     response.headers["X-Total-Count"] = str(
         service.count(batch_id=batch, account_id=account, state=state)
     )
-    capacity = _services(request).capacity
-    return [JobOut.of(job, capacity.job_eta(job)) for job in jobs]
+    services = _services(request)
+    capacity = services.capacity
+    builder = ActionBuilder(services)
+    return [
+        JobOut.of(job, capacity.job_eta(job), envelope=builder.job(job)) for job in jobs
+    ]
 
 
 @router.post("", response_model=JobOut, status_code=201)
@@ -61,7 +66,7 @@ def create_job(body: JobCreate, request: Request) -> JobOut:
         html=body.html,
         batch_id=body.batch_id,
     )
-    return JobOut.of(job)
+    return JobOut.of(job, envelope=ActionBuilder(_services(request)).job(job))
 
 
 @router.get("/deletion", response_model=JobDeletionOut)
@@ -115,7 +120,9 @@ def job_attempts(job_id: str, request: Request) -> list[SendAttemptOut]:
 
 @router.post("/{job_id}/cancel", response_model=JobOut)
 def cancel_job(job_id: str, request: Request) -> JobOut:
-    return JobOut.of(_services(request).portability.cancel_job(job_id))
+    services = _services(request)
+    job = services.portability.cancel_job(job_id)
+    return JobOut.of(job, envelope=ActionBuilder(services).job(job))
 
 
 @router.delete("/{job_id}", response_model=JobDeleteOut)
@@ -138,21 +145,33 @@ def delete_job(
 def pause_job(job_id: str, body: PauseRequest, request: Request) -> JobOut:
     services = _services(request)
     job, _ = services.holds.pause_job(job_id, body.reason)
-    return JobOut.of(job, services.capacity.job_eta(job))
+    return JobOut.of(
+        job,
+        services.capacity.job_eta(job),
+        envelope=ActionBuilder(services).job(job),
+    )
 
 
 @router.post("/{job_id}/resume", response_model=JobOut)
 def resume_job(job_id: str, body: ResumeRequest, request: Request) -> JobOut:
     services = _services(request)
     job, _ = services.holds.resume_job(job_id, body.reason)
-    return JobOut.of(job, services.capacity.job_eta(job))
+    return JobOut.of(
+        job,
+        services.capacity.job_eta(job),
+        envelope=ActionBuilder(services).job(job),
+    )
 
 
 @router.get("/{job_id}", response_model=JobOut)
 def get_job(job_id: str, request: Request) -> JobOut:
     services = _services(request)
     job = services.outbound.get(job_id)
-    return JobOut.of(job, services.capacity.job_eta(job))
+    return JobOut.of(
+        job,
+        services.capacity.job_eta(job),
+        envelope=ActionBuilder(services).job(job),
+    )
 
 
 @router.post("/{job_id}/send", response_model=JobOut)
@@ -165,4 +184,8 @@ async def send_job(job_id: str, request: Request) -> JobOut:
         batch_id=services.outbound.hold_batch_id(current),
     )
     job = await services.outbound.send(job_id)
-    return JobOut.of(job, services.capacity.job_eta(job))
+    return JobOut.of(
+        job,
+        services.capacity.job_eta(job),
+        envelope=ActionBuilder(services).job(job),
+    )

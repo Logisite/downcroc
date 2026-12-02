@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.accounts import (
     AccountCreate,
@@ -40,10 +41,12 @@ def _out(
     request: Request,
     account: Account,
     modes: dict[str, str] | None = None,
+    builder: ActionBuilder | None = None,
 ) -> AccountOut:
     mode = (modes if modes is not None else _modes(request)).get(account.id)
     stats = request.app.state.services.stats.accounts_for(None, None, account.id)[1]
     quota = stats[0] if stats else None
+    envelope = (builder or ActionBuilder(request.app.state.services)).account(account)
     return AccountOut.of(
         account,
         _policy(request).effective(account),
@@ -52,6 +55,7 @@ def _out(
         used=quota.used if quota else 0,
         reserved=quota.reserved if quota else 0,
         available=quota.available if quota else 0,
+        envelope=envelope,
     )
 
 
@@ -59,7 +63,8 @@ def _out(
 def list_accounts(request: Request, archived: bool = False) -> list[AccountOut]:
     modes = _modes(request)
     rows = _service(request).list(archived=archived)
-    return [_out(request, account, modes) for account in rows]
+    builder = ActionBuilder(request.app.state.services)
+    return [_out(request, account, modes, builder) for account in rows]
 
 
 @router.post("", response_model=AccountOut, status_code=201)
@@ -121,7 +126,10 @@ def start_attempt(
     transport: str | None = None,
 ) -> AttemptOut:
     attempt = _service(request).start_attempt(account_id, client_id, transport)
-    return AttemptOut.of(attempt)
+    return AttemptOut.of(
+        attempt,
+        envelope=ActionBuilder(request.app.state.services).attempt(attempt),
+    )
 
 
 @router.post("/{account_id}/connect", response_model=AccountOut)

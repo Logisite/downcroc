@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request, Response
 
+from downcroc.api.actions import ActionBuilder
 from downcroc.api.confirm import require
 from downcroc.api.schemas.batches import (
     ApproveRequest,
@@ -44,13 +45,16 @@ def _services(request: Request) -> Services:
     return request.app.state.services
 
 
-def _hold(batch) -> dict[str, object]:
-    return {
+def _hold(batch, envelope=None) -> dict[str, object]:
+    payload: dict[str, object] = {
         "id": batch.id,
         "state": batch.state.value,
         "paused_at": batch.paused_at,
         "paused_reason": batch.paused_reason,
     }
+    if envelope is not None:
+        payload.update(envelope.as_kwargs())
+    return payload
 
 
 @router.post("/pause", response_model=None)
@@ -72,7 +76,8 @@ def pause_batch(
     batch_id: str, body: PauseRequest, request: Request
 ) -> dict[str, object]:
     batch, changed = _services(request).holds.pause_batch(batch_id, body.reason)
-    return {"batch": _hold(batch), "changed": changed}
+    envelope = ActionBuilder(_services(request)).batch(batch)
+    return {"batch": _hold(batch, envelope), "changed": changed}
 
 
 @router.post("/{batch_id}/resume", response_model=None)
@@ -80,7 +85,8 @@ def resume_batch(
     batch_id: str, body: ResumeRequest, request: Request
 ) -> dict[str, object]:
     batch, changed = _services(request).holds.resume_batch(batch_id, body.reason)
-    return {"batch": _hold(batch), "changed": changed}
+    envelope = ActionBuilder(_services(request)).batch(batch)
+    return {"batch": _hold(batch, envelope), "changed": changed}
 
 
 @router.post("", response_model=BatchDetailOut, status_code=201)
@@ -101,6 +107,7 @@ def submit_batch(
             account_ids=[detail.batch.account_id] if detail.batch.account_id else None,
             pinned=detail.batch.account_id is not None,
         ),
+        envelope=ActionBuilder(_services(request)).batch(detail.batch),
     )
 
 
@@ -141,6 +148,7 @@ def list_batches(
     services = _services(request)
     service = services.batches
     capacity = services.capacity
+    builder = ActionBuilder(services)
     if parents:
         batches = [
             batch
@@ -166,6 +174,7 @@ def list_batches(
                 service.counts(batch.id),
                 capacity.batch_eta(batch) if include_eta else None,
                 summaries.get(batch.id),
+                envelope=builder.batch(batch),
             )
             for batch in page
         ]
@@ -175,6 +184,7 @@ def list_batches(
             batch,
             service.counts(batch.id),
             capacity.batch_eta(batch) if include_eta else None,
+            envelope=builder.batch(batch),
         )
         for batch in service.list(
             state=state, limit=limit, offset=offset, newest_first=newest_first
@@ -195,6 +205,7 @@ def get_batch(batch_id: str, request: Request) -> BatchDetailOut:
             account_ids=[detail.batch.account_id] if detail.batch.account_id else None,
             pinned=detail.batch.account_id is not None,
         ),
+        envelope=ActionBuilder(services).batch(detail.batch),
     )
 
 
@@ -210,12 +221,20 @@ async def approve_batch(
             account_id=batch.account_id,
         )
     detail = await services.batches.approve(batch_id, body.mode)
-    return BatchDetailOut.from_detail(detail)
+    return BatchDetailOut.from_detail(
+        detail,
+        envelope=ActionBuilder(services).batch(detail.batch),
+    )
 
 
 @router.post("/{batch_id}/cancel", response_model=BatchDetailOut)
 def cancel_batch(batch_id: str, request: Request) -> BatchDetailOut:
-    return BatchDetailOut.from_detail(_services(request).batches.cancel(batch_id))
+    services = _services(request)
+    detail = services.batches.cancel(batch_id)
+    return BatchDetailOut.from_detail(
+        detail,
+        envelope=ActionBuilder(services).batch(detail.batch),
+    )
 
 
 @router.post("/{batch_id}/reassign", response_model=BatchReassignOut)
@@ -263,7 +282,11 @@ def create_followup(
         step=body.step,
         require_approval=body.require_approval,
     )
-    return BatchDetailOut.from_detail(services.batches.detail(created))
+    detail = services.batches.detail(created)
+    return BatchDetailOut.from_detail(
+        detail,
+        envelope=ActionBuilder(services).batch(detail.batch),
+    )
 
 
 @router.get(
@@ -298,6 +321,7 @@ def batch_thread(
             "state": batch.state.value,
             "created_at": batch.created_at,
             "counts": detail.counts,
+            **ActionBuilder(services).batch(batch).as_kwargs(),
         },
         "steps": [
             {

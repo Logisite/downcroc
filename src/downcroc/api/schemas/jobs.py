@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from downcroc.api.schemas.actions import ActionsMixin, Envelope
 from downcroc.domain.jobs import Job
 
 
@@ -101,7 +102,7 @@ class JobErrorOut(BaseModel):
     retryable: bool | None
 
 
-class JobOut(BaseModel):
+class JobOut(ActionsMixin):
     id: str
     batch_id: str
     account_id: str | None
@@ -129,7 +130,14 @@ class JobOut(BaseModel):
     eta: dict[str, object] | None = None
 
     @classmethod
-    def of(cls, job: Job, eta: dict[str, object] | None = None) -> JobOut:
+    def of(
+        cls,
+        job: Job,
+        eta: dict[str, object] | None = None,
+        *,
+        envelope: Envelope | None = None,
+    ) -> JobOut:
+        extra = envelope.as_kwargs() if envelope is not None else {}
         error = None
         if job.last_error_code is not None:
             error = JobErrorOut(
@@ -163,4 +171,5 @@ class JobOut(BaseModel):
             paused_at=job.paused_at,
             paused_reason=job.paused_reason,
             eta=eta,
+            **extra,
         )
