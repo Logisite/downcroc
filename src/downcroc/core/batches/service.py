@@ -85,6 +85,7 @@ class BatchesService:
         template: str | None,
         account: str | None = None,
         key: str | None = None,
+        client_request_id: str | None = None,
     ) -> BatchDetail:
         started_at = utc_now()
         started = time.monotonic()
@@ -102,6 +103,17 @@ class BatchesService:
 
         payload = snapshot.campaign_bytes(campaign)
         digest = hashlib.sha256(payload).hexdigest()
+        if client_request_id is not None:
+            existing = self._batches.find_client_request_id(client_request_id)
+            if existing is not None:
+                if existing.source_hash != digest or existing.submit_key != key:
+                    from downcroc.core.mail_send.errors import IdempotencyConflict
+
+                    raise IdempotencyConflict(
+                        "client_request_id was used for a different campaign"
+                    )
+                self._log.info("batch.reused", batch=existing.id, key=key)
+                return replace(self.detail(existing.id), reused=True)
         existing = self._batches.find_submit(digest, key) if key is not None else None
         if existing is not None:
             self._log.info(
@@ -137,6 +149,7 @@ class BatchesService:
                 chosen,
                 started_at,
                 key,
+                client_request_id=client_request_id,
             )
         )
         self._jobs.create_many(built)

@@ -43,6 +43,7 @@ class Batch:
     approved_at: str | None
     paused_at: str | None = None
     paused_reason: str | None = None
+    client_request_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -68,3 +69,4 @@ class NewBatch:
     warnings: tuple[str, ...] = ()
     created_at: str = ""
     submit_key: str | None = None
+    client_request_id: str | None = None

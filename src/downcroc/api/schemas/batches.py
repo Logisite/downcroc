@@ -28,6 +28,7 @@ class BatchSubmit(BaseModel):
     template: str | None = Field(default=None, max_length=64)
     account: str | None = Field(default=None, max_length=64)
     key: str | None = Field(default=None, min_length=1, max_length=128)
+    client_request_id: str | None = Field(default=None, max_length=128)
 
 
 class ApproveRequest(BaseModel):
@@ -43,6 +44,14 @@ class FollowUpRequest(BaseModel):
     template: str | None = Field(default=None, max_length=64)
     step: str = Field(min_length=1, max_length=64)
     require_approval: bool = False
+
+
+class TestSendRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: str | None = Field(default=None, max_length=128)
+    row: int | None = Field(default=None, ge=0)
+    recipient: str = Field(min_length=3, max_length=320)
 
 
 class BatchReassignRequest(BaseModel):
@@ -118,6 +127,8 @@ class BatchOut(ActionsMixin):
     paused_reason: str | None = None
     eta: dict[str, object] | None = None
     followups: BatchFollowUpsOut | None = None
+    client_request_id: str | None = None
+    idempotent: bool = False
 
     @classmethod
     def of(
@@ -128,6 +139,7 @@ class BatchOut(ActionsMixin):
         followups: dict[str, object] | None = None,
         *,
         envelope: Envelope | None = None,
+        idempotent: bool = False,
     ) -> BatchOut:
         extra = envelope.as_kwargs() if envelope is not None else {}
         return cls(
@@ -153,6 +165,8 @@ class BatchOut(ActionsMixin):
             paused_reason=batch.paused_reason,
             eta=eta,
             followups=BatchFollowUpsOut(**followups) if followups is not None else None,
+            client_request_id=batch.client_request_id,
+            idempotent=idempotent,
             **extra,
         )
 
@@ -202,8 +216,11 @@ class BatchDetailOut(BatchOut):
         *,
         envelope: Envelope | None = None,
         include_recipients: bool = True,
+        idempotent: bool = False,
     ) -> BatchDetailOut:
-        base = BatchOut.of(detail.batch, detail.counts, eta, envelope=envelope)
+        base = BatchOut.of(
+            detail.batch, detail.counts, eta, envelope=envelope, idempotent=idempotent
+        )
         return cls(
             **base.model_dump(),
             samples=[SampleOut.of(sample) for sample in detail.samples],

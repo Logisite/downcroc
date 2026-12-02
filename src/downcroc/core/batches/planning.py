@@ -82,6 +82,7 @@ def new_batch(
     chosen: tuple[str, ...],
     started_at: str,
     submit_key: str | None = None,
+    client_request_id: str | None = None,
 ) -> NewBatch:
     return NewBatch(
         id=batch_id,
@@ -120,4 +121,5 @@ def new_batch(
         ),
         created_at=started_at,
         submit_key=submit_key,
+        client_request_id=client_request_id,
     )

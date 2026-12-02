@@ -18,6 +18,9 @@ from downcroc.api.routes import (
     attempts,
     backfill,
     backups,
+    batch_recipients,
+    batch_test_send,
+    batch_thread,
     batches,
     config,
     doctor,
@@ -173,6 +176,9 @@ def create_app(
     app.include_router(messages.router)
     app.include_router(jobs.router)
     app.include_router(batches.router)
+    app.include_router(batch_thread.router)
+    app.include_router(batch_test_send.router)
+    app.include_router(batch_recipients.router)
     app.include_router(followups.router)
     app.include_router(followups.outlook_router)
     app.include_router(failed.router)

@@ -13,6 +13,12 @@ class BatchRow(Base):
         Index("ix_batches_campaign_key", "campaign_key"),
         Index("ix_batches_parent", "parent_batch_id"),
         Index(
+            "ux_batches_client_request_id",
+            "client_request_id",
+            unique=True,
+            sqlite_where=text("client_request_id IS NOT NULL"),
+        ),
+        Index(
             "ux_batches_source_submit_key",
             "source_hash",
             "submit_key",
@@ -46,3 +52,4 @@ class BatchRow(Base):
     approved_at: Mapped[str | None] = mapped_column(Text)
     paused_at: Mapped[str | None] = mapped_column(Text)
     paused_reason: Mapped[str | None] = mapped_column(Text)
+    client_request_id: Mapped[str | None] = mapped_column(Text)

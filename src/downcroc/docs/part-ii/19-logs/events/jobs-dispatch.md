@@ -185,3 +185,11 @@ record when the real delivered id is learned and which id a follow-up anchored t
 - [../../08-batch/inspect.md](../../08-batch/inspect.md) — inspect batches
 - [../../part-iii/30-pipeline.md](../../part-iii/30-pipeline.md) — how work moves through the system
 - [../../part-iii/33-states.md](../../part-iii/33-states.md) — job and batch states
+
+
+- `batch.test_send` (**info**) — a rendered batch row was sent as a test send.
+  - `batch`: batch id.
+  - `key`: key when selected.
+  - `row`: row when selected.
+  - `recipient`: override recipient.
+  - `outcome`: resulting job state.

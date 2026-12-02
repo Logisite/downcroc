@@ -26,3 +26,8 @@ emitter: `src/downcroc/uploads/service.py`.
   - `reason`: rejection reason.
 - `upload.expired` (**info**) — a staged set passed its TTL and was removed.
   - `upload`: upload id.
+
+
+- `upload.resolved` (**info**) — a staged upload was resolved to a daemon-owned path.
+  - `upload`: upload id.
+  - `endpoint`: consuming endpoint.

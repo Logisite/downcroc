@@ -46,6 +46,9 @@ def request_restore(
     require_one_of(path=body.path, upload_id=body.upload_id)
     if body.upload_id:
         source = services.uploads.resolve_restore(body.upload_id)
+        request.app.state.log.info(
+            "upload.resolved", upload=body.upload_id, endpoint="restore"
+        )
     else:
         source = Path(body.path or "")
     outcome = services.restore.request(source)

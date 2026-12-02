@@ -45,6 +45,7 @@ def _to_batch(row: BatchRow) -> Batch:
         approved_at=row.approved_at,
         paused_at=row.paused_at,
         paused_reason=row.paused_reason,
+        client_request_id=getattr(row, "client_request_id", None),
     )
 
 
@@ -64,6 +65,7 @@ class BatchRepo:
             schema_version=batch.schema_version,
             campaign_key=batch.campaign_key,
             submit_key=batch.submit_key,
+            client_request_id=batch.client_request_id,
             producer_json=batch.producer_json,
             template_ref=batch.template_ref,
             account_id=batch.account_id,
@@ -88,6 +90,12 @@ class BatchRepo:
             if row is None:
                 raise BatchNotFound(f"no batch {batch_id}")
             return _to_batch(row)
+
+    def find_client_request_id(self, client_request_id: str) -> Batch | None:
+        query = select(BatchRow).where(BatchRow.client_request_id == client_request_id)
+        with self._sessions() as session:
+            row = session.scalars(query).first()
+            return None if row is None else _to_batch(row)
 
     def find_submit(self, source_hash: str, submit_key: str) -> Batch | None:
         query = select(BatchRow).where(

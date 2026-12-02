@@ -42,6 +42,9 @@ def declare_followup(
     source = body.path
     if body.upload_id:
         source = str(services.uploads.resolve_source_file(body.upload_id))
+        request.app.state.log.info(
+            "upload.resolved", upload=body.upload_id, endpoint="followups"
+        )
     report = services.followups.declare(
         batch_id,
         step,
