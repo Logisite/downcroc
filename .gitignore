@@ -20,6 +20,7 @@ plan-scraps.txt
 *.db-wal
 *.db-shm
 logs/
+!src/downcroc/logs/
 *.log
 
 # editors and os
