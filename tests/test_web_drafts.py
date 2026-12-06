@@ -78,3 +78,11 @@ def test_mail_preview_blockers_vault_and_hold(stack_factory) -> None:
     assert preview["eta"] is not None
     assert "warnings" in preview
     assert preview["attachments"] == []
+
+
+def test_mail_preview_missing_fields_are_blockers(stack: Stack) -> None:
+    preview = stack.api.post("/api/mail/preview", {"text": "Body"})
+    assert preview["recipient"] == ""
+    assert preview["subject"] == ""
+    codes = {item["code"] for item in preview["blockers"]}
+    assert {"recipient_required", "subject_required"} <= codes

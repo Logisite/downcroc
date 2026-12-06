@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-from email.parser import BytesParser
-from email.policy import SMTP
-
 from fastapi import APIRouter, Request
 
 from downcroc.api.actions import ActionBuilder
@@ -12,6 +9,7 @@ from downcroc.api.schemas.mail import MailSend
 from downcroc.core.bootstrap import Services
 from downcroc.core.mail_send import MailService
 from downcroc.domain.errors import BatchInvalid
+from downcroc.mail.mime.rendered import parse_message
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
 
@@ -70,12 +68,5 @@ def _rendered_job(jobs, body):
 
 
 def _rendered(services, job) -> tuple[str, str, str | None]:
-    wire = services.content.read_bytes(job.body_ref)
-    message = BytesParser(policy=SMTP).parsebytes(wire)
-    plain = message.get_body(preferencelist=("plain",))
-    html = message.get_body(preferencelist=("html",))
-    return (
-        str(message.get("Subject") or job.subject),
-        plain.get_content() if plain is not None else "",
-        html.get_content() if html is not None else None,
-    )
+    rendered = parse_message(services.content.read_bytes(job.body_ref))
+    return (rendered.subject or job.subject, rendered.text, rendered.html)

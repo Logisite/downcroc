@@ -1,10 +1,5 @@
 from __future__ import annotations
 
-import mimetypes
-from email.parser import BytesParser
-from email.policy import SMTP
-from email.utils import getaddresses
-
 from fastapi import APIRouter, Query, Request, Response
 
 from downcroc.api.actions import ActionBuilder
@@ -21,8 +16,10 @@ from downcroc.api.schemas.jobs import (
 )
 from downcroc.api.schemas.mail import JobPreviewOut, PreviewAttachmentOut
 from downcroc.core.bootstrap import Services
+from downcroc.core.mail_send.attachments import materialize_attachments
 from downcroc.core.portability import Selection
 from downcroc.mail.mime.builder import OutgoingAttachment
+from downcroc.mail.mime.rendered import parse_message
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -81,19 +78,7 @@ def create_job(body: JobCreate, request: Request) -> JobOut:
 
 
 def _attachment_parts(services, ids: list[str]) -> tuple[OutgoingAttachment, ...]:
-    parts = []
-    for attachment_id in ids:
-        payload = services.content.read_bytes(attachment_id)
-        filename = attachment_id.rsplit("/", 1)[-1].split("-", 1)[-1]
-        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
-        parts.append(
-            OutgoingAttachment(
-                filename=filename,
-                content_type=content_type,
-                payload=payload,
-            )
-        )
-    return tuple(parts)
+    return materialize_attachments(services.content, ids)
 
 
 @router.get("/deletion", response_model=JobDeletionOut)
@@ -222,29 +207,23 @@ async def send_job(job_id: str, request: Request) -> JobOut:
 def job_preview(job_id: str, request: Request) -> JobPreviewOut:
     services = _services(request)
     job = services.outbound.get(job_id)
-    wire = services.content.read_bytes(job.body_ref)
-    message = BytesParser(policy=SMTP).parsebytes(wire)
-    plain = message.get_body(preferencelist=("plain",))
-    html = message.get_body(preferencelist=("html",))
-    attachments = []
-    for part in message.iter_attachments():
-        payload = part.get_payload(decode=True) or b""
-        attachments.append(
-            PreviewAttachmentOut(
-                filename=part.get_filename() or "attachment",
-                content_type=part.get_content_type(),
-                size=len(payload),
-                content_id=(part.get("Content-ID") or "").strip("<>") or None,
-                inline=part.get_content_disposition() == "inline",
-            )
-        )
+    rendered = parse_message(services.content.read_bytes(job.body_ref))
     return JobPreviewOut(
         job_id=job.id,
         recipient=job.recipient,
-        subject=str(message.get("Subject") or job.subject),
-        text=plain.get_content() if plain is not None else "",
-        html=html.get_content() if html is not None else None,
-        attachments=attachments,
-        cc=[a for _n, a in getaddresses(message.get_all("Cc", []))],
-        bcc=[a for _n, a in getaddresses(message.get_all("Bcc", []))],
+        subject=rendered.subject or job.subject,
+        text=rendered.text,
+        html=rendered.html,
+        attachments=[
+            PreviewAttachmentOut(
+                filename=item.filename,
+                content_type=item.content_type,
+                size=item.size,
+                content_id=item.content_id,
+                inline=item.inline,
+            )
+            for item in rendered.attachments
+        ],
+        cc=list(rendered.cc),
+        bcc=list(rendered.bcc),
     )

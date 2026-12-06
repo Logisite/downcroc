@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import mimetypes
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -9,6 +8,7 @@ from downcroc.api.schemas.mail import MailPreview, MailSend
 from downcroc.core.accounts.eligibility import AccountEligibility
 from downcroc.core.bootstrap import Services
 from downcroc.core.dispatch.eligibility import inside_window
+from downcroc.core.mail_send.attachments import materialize_attachments
 from downcroc.core.mail_send.errors import (
     HoldActive,
     IdempotencyConflict,
@@ -17,17 +17,12 @@ from downcroc.core.mail_send.errors import (
     QuotaExhausted,
     WindowClosed,
 )
+from downcroc.core.mail_send.preview import blocker, send_blockers
+from downcroc.core.mail_send.reply import cc_addresses, normalize_address, resolve_reply
 from downcroc.core.outbound.jobs.create import require_usable
 from downcroc.domain.accounts import Account
-from downcroc.domain.errors import (
-    AccountNotFound,
-    InvalidAccount,
-    JobNotFound,
-    MessageNotFound,
-)
+from downcroc.domain.errors import AccountNotFound, InvalidAccount
 from downcroc.domain.jobs import Job
-from downcroc.domain.messages import Message
-from downcroc.mail.mime.builder import OutgoingAttachment
 from downcroc.runtime.logging.setup import EventLogger
 
 
@@ -60,12 +55,16 @@ class MailService:
             )
             return SendResult(job=existing, idempotent=True)
 
-        reply = self._resolve_reply(body)
+        reply = (
+            resolve_reply(self._services, body.thread_id) if body.thread_id else None
+        )
         account = self._account(body, reply)
         recipient = _recipient(body, reply, account)
         self._assert_sendable(account, recipient, is_reply=body.thread_id is not None)
         self._assert_send_ready(account, recipient, body, reply)
-        attachments = self._attachments(body.attachment_ids)
+        attachments = materialize_attachments(
+            self._services.content, body.attachment_ids
+        )
 
         self._log.info(
             "mail.send_requested",
@@ -82,8 +81,8 @@ class MailService:
             html=body.html,
             batch_id="manual",
             client_request_id=body.client_request_id,
-            cc=tuple(_cc_addresses(body, reply, account, recipient)),
-            bcc=tuple(_normalize(item) for item in body.bcc),
+            cc=tuple(cc_addresses(body, reply, account, recipient)),
+            bcc=tuple(normalize_address(item) for item in body.bcc),
             in_reply_to=reply.in_reply_to if reply else None,
             references=reply.references if reply else (),
             thread_root_job_id=reply.thread_root_job_id if reply else None,
@@ -107,48 +106,6 @@ class MailService:
             )
             job = await self._services.outbound.send(job.id)
         return SendResult(job=job, idempotent=False)
-
-    # -- reply resolution --------------------------------------------------
-
-    def _resolve_reply(self, body: MailSend):
-        if body.thread_id is None:
-            return None
-        thread, summaries = self._services.messages.get_thread(body.thread_id)
-        inbound = _last_inbound(summaries, self._services.messages)
-        if inbound is None:
-            return _Reply(
-                recipient=None,
-                parent_job_id=None,
-                thread_root_job_id=None,
-                in_reply_to=None,
-                references=(),
-                account_id=None,
-                subject=thread.subject,
-            )
-        parent_job_id = inbound.job_id
-        parent = None
-        if parent_job_id is not None:
-            try:
-                parent = self._services.jobs.get(parent_job_id)
-            except JobNotFound:
-                parent = None
-        in_reply_to = inbound.message_id or (parent.message_id if parent else None)
-        references = tuple(inbound.references) + (
-            (inbound.message_id,) if inbound.message_id else ()
-        )
-        root = (parent.thread_root_job_id or parent.id) if parent is not None else None
-        account_id = inbound.account_id or (parent.account_id if parent else None)
-        return _Reply(
-            recipient=inbound.from_address,
-            parent_job_id=parent_job_id,
-            thread_root_job_id=root,
-            in_reply_to=in_reply_to,
-            references=references,
-            account_id=account_id,
-            subject=thread.subject,
-            own_addresses=_own_addresses(inbound),
-            participants=_participants(inbound),
-        )
 
     def _account(self, body: MailSend, reply) -> Account:
         account_id = body.account_id or (reply.account_id if reply else None)
@@ -195,31 +152,26 @@ class MailService:
         if not inside_window(policy, datetime.now(UTC)):
             raise WindowClosed("the send window is closed right now")
 
-    def _attachments(self, ids: list[str]) -> tuple[OutgoingAttachment, ...]:
-        parts: list[OutgoingAttachment] = []
-        for attachment_id in ids:
-            payload = self._services.content.read_bytes(attachment_id)
-            filename = attachment_id.rsplit("/", 1)[-1].split("-", 1)[-1]
-            content_type = (
-                mimetypes.guess_type(filename)[0] or "application/octet-stream"
-            )
-            parts.append(
-                OutgoingAttachment(
-                    filename=filename,
-                    content_type=content_type,
-                    payload=payload,
-                )
-            )
-        return tuple(parts)
-
     async def preview(self, body: MailPreview) -> dict[str, object]:
-        reply = self._resolve_reply(body)  # type: ignore[arg-type]
+        reply = (
+            resolve_reply(self._services, body.thread_id) if body.thread_id else None
+        )
         account = self._preview_account(body, reply)
-        recipient = _recipient(body, reply, account)  # type: ignore[arg-type]
-        subject = _subject(body, reply)  # type: ignore[arg-type]
-        attachments = self._attachments(body.attachment_ids)
-        cc = tuple(_cc_addresses(body, reply, account, recipient))  # type: ignore[arg-type]
-        blockers = self._preview_blockers(account, recipient, body, reply)
+        recipient = _preview_recipient(body, reply)
+        subject = _preview_subject(body, reply)
+        attachments = materialize_attachments(
+            self._services.content, body.attachment_ids
+        )
+        if account is not None:
+            cc = tuple(cc_addresses(body, reply, account, recipient))
+        else:
+            cc = tuple(normalize_address(item) for item in body.cc)
+        blockers: list = []
+        if not recipient:
+            blockers.append(blocker("recipient_required", "add a recipient", "compose"))
+        if not subject:
+            blockers.append(blocker("subject_required", "add a subject", "compose"))
+        blockers.extend(send_blockers(self._services, account))
         eta = None
         if account is not None:
             eta = self._services.capacity.selection(
@@ -233,7 +185,7 @@ class MailService:
             "html": body.html,
             "recipient": recipient,
             "cc": list(cc),
-            "bcc": [_normalize(item) for item in body.bcc],
+            "bcc": [normalize_address(item) for item in body.bcc],
             "attachments": [
                 {
                     "filename": item.filename,
@@ -262,84 +214,12 @@ class MailService:
         except AccountNotFound, InvalidAccount:
             return None
 
-    def _preview_blockers(
-        self, account: Account | None, recipient: str, body: MailPreview, reply
-    ) -> list:
-        blockers: list = []
-        if self._services.vault.status().state != "unlocked":
-            blockers.append(
-                _blocker("vault_locked", "unlock the vault before sending", "unlock")
-            )
-        if account is None:
-            blockers.append(_blocker("account_state", "no sending account", "accounts"))
-            return blockers
-        if account.paused_at is not None:
-            blockers.append(_blocker("hold_active", "the account is paused", "resume"))
-        if account.archived_at is not None:
-            blockers.append(
-                _blocker("account_state", "the account is archived", "unarchive")
-            )
-        if account.status.value != "connected":
-            blockers.append(
-                _blocker("account_state", "connect the account first", "connect")
-            )
-        if self._services.holds.service_state().paused:
-            blockers.append(_blocker("hold_active", "sending is paused", "resume"))
-        if self._services.holds.holds(account_id=account.id):
-            blockers.append(_blocker("hold_active", "sending is paused", "resume"))
-        policy = self._services.policy.effective(account)
-        day = datetime.now(UTC).date().isoformat()
-        available = self._services.quota.available(
-            account.id, day, policy.daily_allowance
-        )
-        if available <= 0:
-            blockers.append(
-                _blocker("quota_exhausted", "no quota left today", "policy")
-            )
-        if not inside_window(policy, datetime.now(UTC)):
-            blockers.append(
-                _blocker("window_closed", "the send window is closed", "policy")
-            )
-        return blockers
-
-
-@dataclass(frozen=True)
-class _Reply:
-    recipient: str | None
-    parent_job_id: str | None
-    thread_root_job_id: str | None
-    in_reply_to: str | None
-    references: tuple[str, ...]
-    account_id: str | None
-    subject: str
-    own_addresses: tuple[str, ...] = ()
-    participants: tuple[str, ...] = ()
-
-
-def _blocker(code: str, message: str, next_step: str | None = None):
-    from downcroc.api.schemas.actions import BlockerOut
-
-    return BlockerOut(code=code, message=message, next_step=next_step)
-
-
-def _last_inbound(summaries, messages) -> Message | None:
-    found: Message | None = None
-    for summary in summaries:
-        if summary.is_dsn:
-            continue
-        try:
-            message = messages.get_message(summary.id)
-        except MessageNotFound:
-            continue
-        found = message
-    return found
-
 
 def _recipient(body: MailSend, reply, account: Account) -> str:
     if body.recipient:
-        return _normalize(body.recipient)
+        return normalize_address(body.recipient)
     if reply is not None and reply.recipient:
-        return _normalize(reply.recipient)
+        return normalize_address(reply.recipient)
     raise MailRejected("recipient is required")
 
 
@@ -354,39 +234,23 @@ def _subject(body: MailSend, reply) -> str:
     raise MailRejected("subject is required for new mail")
 
 
-def _own_addresses(message: Message) -> tuple[str, ...]:
-    found = {message.from_address.casefold()}
-    found.update(address.casefold() for address in message.to)
-    return tuple(found)
+def _preview_recipient(body: MailPreview, reply) -> str:
+    if body.recipient:
+        return normalize_address(body.recipient)
+    if reply is not None and reply.recipient:
+        return normalize_address(reply.recipient)
+    return ""
 
 
-def _participants(message: Message) -> tuple[str, ...]:
-    found: list[str] = []
-    for address in (message.from_address, *message.to):
-        normalized = _normalize(address)
-        if normalized and normalized not in found:
-            found.append(normalized)
-    return tuple(found)
-
-
-def _cc_addresses(
-    body: MailSend,
-    reply,
-    account: Account,
-    recipient: str,
-) -> list[str]:
-    cc = [_normalize(item) for item in body.cc]
-    if body.reply_all and reply is not None:
-        own = {account.address.casefold(), *reply.own_addresses}
-        for address in reply.participants:
-            if address.casefold() in own or address == recipient or address in cc:
-                continue
-            cc.append(address)
-    return cc
-
-
-def _normalize(address: str) -> str:
-    return address.strip().lower()
+def _preview_subject(body: MailPreview, reply) -> str:
+    if body.subject and body.subject.strip():
+        return body.subject.strip()
+    if reply is not None:
+        subject = reply.subject.strip()
+        if subject.lower().startswith("re:"):
+            return subject
+        return f"Re: {subject}" if subject else "Re:"
+    return ""
 
 
 def _fingerprint(body: MailSend) -> str:

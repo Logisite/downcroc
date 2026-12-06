@@ -170,21 +170,44 @@ class SmtpSession:
 
 
 def _smtp_recipients(message: bytes, fallback: str) -> tuple[list[str], bytes]:
-    from email.parser import BytesParser
-    from email.policy import SMTP
+    """Envelope recipients plus the wire message with any Bcc header removed.
+
+    Only header lines are touched; the body bytes pass through unchanged
+    instead of round-tripping the whole MIME message through the parser.
+    """
     from email.utils import getaddresses
 
-    parsed = BytesParser(policy=SMTP).parsebytes(message)
+    head, sep, body = message.partition(b"\r\n\r\n")
+    eol = b"\r\n"
+    if not sep:
+        head, sep, body = message.partition(b"\n\n")
+        eol = b"\n"
+    if not sep:
+        return ([fallback] if fallback else []), message
+    kept: list[bytes] = []
+    values: dict[str, list[str]] = {"to": [], "cc": [], "bcc": []}
+    current: str | None = None
+    for line in head.split(eol):
+        if line[:1] in (b" ", b"\t") and current is not None:
+            if current in values:
+                values[current].append(line.decode("utf-8", "replace"))
+            if current != "bcc":
+                kept.append(line)
+            continue
+        name, colon, value = line.partition(b":")
+        current = name.decode("ascii", "replace").strip().lower() if colon else None
+        if colon and current in values:
+            values[current].append(value.decode("utf-8", "replace"))
+        if current != "bcc":
+            kept.append(line)
     addresses: list[str] = []
-    for header in ("To", "Cc", "Bcc"):
-        for _name, address in getaddresses(parsed.get_all(header, [])):
+    for header in ("to", "cc", "bcc"):
+        for _display, address in getaddresses(values[header]):
             if address and address not in addresses:
                 addresses.append(address)
     if not addresses and fallback:
         addresses.append(fallback)
-    if "Bcc" in parsed:
-        del parsed["Bcc"]
-    return addresses, parsed.as_bytes()
+    return addresses, eol.join(kept) + sep + body
 
 
 @dataclass
