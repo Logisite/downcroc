@@ -261,11 +261,35 @@ def _nonce_from_url(url: str) -> str | None:
     return (parse_qs(urlparse(url).query).get("nonce") or [None])[0]
 
 
+def _smoke_asset(base: str, page: str) -> None:
+    import re
+    import urllib.request
+
+    match = re.search(r'src="(/assets/[^"]+)"', page)
+    if match is None:
+        return
+    request = urllib.request.Request(base + match.group(1))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=10) as response:
+            content_type = response.headers.get("Content-Type", "")
+            payload = response.read(80)
+    except urllib.error.HTTPError as error:
+        _fail(f"asset {match.group(1)} returned {error.code}")
+    except urllib.error.URLError as error:
+        _fail(f"asset {match.group(1)} unavailable: {error}")
+    if "javascript" not in content_type:
+        _fail(f"asset {match.group(1)} has content type {content_type!r}")
+    if payload.lstrip().lower().startswith(b"<!doctype"):
+        _fail(f"asset {match.group(1)} served the html shell")
+
+
 def _smoke_web(port: int, token_file: Path) -> None:
     base = f"http://127.0.0.1:{port}"
-    status, _body, _set = _call(base + "/")
+    status, body, _set = _call(base + "/")
     if status != 200:
         _fail(f"GET / returned {status}")
+    _smoke_asset(base, str(body.get("_raw") or ""))
     try:
         token = token_file.read_text(encoding="ascii").strip()
     except OSError as error:

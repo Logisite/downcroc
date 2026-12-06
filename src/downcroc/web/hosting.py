@@ -54,6 +54,14 @@ def web_response(dist: Path | None, full_path: str) -> Response:
         else:
             response.headers["Cache-Control"] = "no-store"
         return apply(response)
+    if rel.startswith("assets/"):
+        return apply(
+            JSONResponse(
+                {"error": "not_found", "message": "no such asset", "status": 404},
+                status_code=404,
+                headers={"X-Downcroc-Error": "not_found"},
+            )
+        )
     return apply(_shell(dist))
 
 

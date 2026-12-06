@@ -58,7 +58,18 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-downcroc = ["**/*.html", "**/*.toml", "**/*.md", "**/*.json", "**/*.txt", "**/*.yaml", "**/*.yml", "**/*.csv"]
+downcroc = [
+    "**/*.html",
+    "**/*.toml",
+    "**/*.md",
+    "**/*.json",
+    "**/*.txt",
+    "**/*.yaml",
+    "**/*.yml",
+    "**/*.csv",
+    "web/dist/*",
+    "web/dist/assets/*",
+]
 
 [dependency-groups]
 build = [

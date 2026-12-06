@@ -197,6 +197,10 @@ def test_bundle_serving_and_spa_fallback(
     assert body == "// bundle\n"
     assert "immutable" in headers.get("cache-control", "")
 
+    status, body, _headers = browser.request("GET", "/assets/missing.js")
+    assert status == 404
+    assert body["error"] == "not_found"
+
     status, page, _headers = browser.request("GET", "/inbox/42")
     assert status == 200
     assert page == "<html>web shell</html>"
