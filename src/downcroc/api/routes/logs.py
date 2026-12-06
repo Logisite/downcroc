@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Query, Request
 
+from downcroc.api.schemas.logs import LogQueryOut
 from downcroc.cli.logs_addresses import AddressBook
+from downcroc.domain.errors import DomainError
 from downcroc.logs.reader import parse_since, read_logs
 
 router = APIRouter(prefix="/api/logs", tags=["logs"])
 
 
-@router.get("", response_model=dict[str, object])
+@router.get("", response_model=LogQueryOut)
 def query_logs(
     request: Request,
     event: str | None = None,
@@ -22,13 +24,11 @@ def query_logs(
     order: str = "oldest",
     extension: str | None = None,
     addresses: bool = False,
-) -> dict[str, object]:
+) -> LogQueryOut:
     paths = request.app.state.paths
     try:
         cutoff = parse_since(since or "")
     except ValueError as error:
-        from downcroc.domain.errors import DomainError
-
         raise DomainError("invalid since") from error
     found = read_logs(
         paths.log_file,
@@ -54,4 +54,4 @@ def query_logs(
         returned=len(page),
         total=total,
     )
-    return {"items": page, "total": total}
+    return LogQueryOut(items=page, total=total)

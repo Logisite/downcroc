@@ -156,7 +156,11 @@ def test_logout_revokes_session(stack: Stack) -> None:
     assert status == 401
 
 
-def test_missing_bundle_page(stack: Stack) -> None:
+def test_missing_bundle_page(
+    stack_factory, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    monkeypatch.setenv("DOWNCROC_WEB_DIST", str(tmp_path / "no-bundle"))
+    stack = stack_factory(accounts=[])
     browser = Browser(stack.daemon.base_url)
     status, page, headers = browser.request("GET", "/")
     assert status == 200

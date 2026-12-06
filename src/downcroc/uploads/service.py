@@ -93,7 +93,7 @@ class UploadsService:
 
         upload_id = secrets.token_urlsafe(24)
         max_file = self._settings.intake.max_file_bytes
-        max_total = max_file
+        max_total = self._settings.intake.max_upload_bytes
         staged_dir = self._root / upload_id
         tmp_dir = self._root / f".{upload_id}.tmp"
         if staged_dir.exists() or tmp_dir.exists():

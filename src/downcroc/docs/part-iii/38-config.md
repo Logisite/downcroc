@@ -171,6 +171,7 @@ Campaign input and attachment limits.
 - `intake.max_body_bytes` (default `1000000`, 1024–26214400): Maximum body bytes per campaign message.
 - `intake.max_attachment_bytes` (default `26214400`, 1024–104857600): Maximum bytes per campaign attachment.
 - `intake.max_file_bytes` (default `67108864`, 1024–536870912): Maximum input file size in bytes.
+- `intake.max_upload_bytes` (default `268435456`, 1024–536870912): Maximum total staged upload size in bytes.
 - `intake.sample_count` (default `5`, 1–20): Number of sample recipients in a review batch.
 
 ## config

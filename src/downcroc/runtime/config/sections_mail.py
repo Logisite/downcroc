@@ -357,6 +357,12 @@ class IntakeSettings(BaseModel):
         le=536_870_912,
         description="Maximum input file size in bytes.",
     )
+    max_upload_bytes: int = Field(
+        default=268_435_456,
+        ge=1024,
+        le=536_870_912,
+        description="Maximum total staged upload size in bytes.",
+    )
     sample_count: int = Field(
         default=5,
         ge=1,

@@ -120,5 +120,5 @@ def logout(request: Request) -> dict[str, object]:
     request.app.state.web_sessions.revoke(session_id)
     request.app.state.log.info("web.logout", session_hint=session_hint(session_id))
     response = Response(content='{"ok": true}', media_type="application/json")
-    response.delete_cookie(SESSION_COOKIE, path="/")
-    return response
+    response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="strict")
+    return apply(response)
