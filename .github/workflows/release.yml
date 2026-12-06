@@ -32,6 +32,21 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the web bundle
+        shell: bash
+        run: |
+          cd web
+          pnpm install --no-frozen-lockfile
+          pnpm build
+          cd ..
+          rm -rf src/downcroc/web/dist
+          cp -R web/dist src/downcroc/web/dist
       - name: Build distributions
         run: uv build
       - name: Upload assets to GitHub release

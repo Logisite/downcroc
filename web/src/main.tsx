@@ -1,4 +1,5 @@
-import { createResource, createSignal, render } from "solid-js";
+import { createResource, createSignal } from "solid-js";
+import { render } from "solid-js/web";
 
 const [nonce, setNonce] = createSignal<string | null>(null);
 
