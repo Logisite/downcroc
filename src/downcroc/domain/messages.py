@@ -124,6 +124,19 @@ class Thread:
     last_seen: str
 
 
+@dataclass(frozen=True)
+class ThreadView:
+    thread: Thread
+    participants: tuple[str, ...]
+    last_from: str | None
+    last_from_name: str | None
+    last_message_at: str | None
+    snippet: str | None
+    account_id: str | None
+    read: bool
+    handled: bool
+
+
 _ID = re.compile(r"<([^<>]+)>")
 _REPLY_TOKENS = frozenset(
     {

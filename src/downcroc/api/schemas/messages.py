@@ -166,6 +166,19 @@ class ThreadDetailOut(BaseModel):
     messages: list[MessageSummaryOut]
 
 
+class TimelineItemOut(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    kind: str
+    id: str
+    ts: str
+    from_address: str = Field(alias="from")
+    to: str | list[str]
+    subject: str
+    state: str
+    body: str | None = None
+
+
 class MailPruneRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

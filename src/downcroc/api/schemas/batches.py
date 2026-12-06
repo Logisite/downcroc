@@ -369,3 +369,8 @@ class PreviewOut(BaseModel):
             ),
             capacity=capacity,
         )
+
+
+class BatchRecipientsOut(BaseModel):
+    items: list[JobOut]
+    total: int

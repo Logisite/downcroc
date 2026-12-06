@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from downcroc.domain.errors import JobNotFound
@@ -97,6 +97,30 @@ class JobRepo(JobSenderRepo, JobStateRepo):
         count = select(func.count()).select_from(query.subquery())
         with self._sessions() as session:
             return int(session.scalar(count) or 0)
+
+    def list_related(
+        self,
+        *,
+        thread_id: str,
+        root_message_id: str | None,
+        job_ids: list[str],
+    ) -> list[Job]:
+        conditions = [
+            JobRow.thread_root_job_id == thread_id,
+            JobRow.id == thread_id,
+        ]
+        if root_message_id:
+            conditions.append(JobRow.message_id == root_message_id)
+        if job_ids:
+            conditions.append(JobRow.id.in_(job_ids))
+            conditions.append(JobRow.thread_root_job_id.in_(job_ids))
+        query = (
+            select(JobRow)
+            .where(or_(*conditions))
+            .order_by(JobRow.created_at, JobRow.id)
+        )
+        with self._sessions() as session:
+            return [to_job(row) for row in session.scalars(query)]
 
     @staticmethod
     def _filtered(

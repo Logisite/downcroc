@@ -13,6 +13,7 @@ from downcroc.api.schemas.messages import (
     MessageSummaryOut,
     ThreadDetailOut,
     ThreadOut,
+    TimelineItemOut,
 )
 from downcroc.core.bootstrap import Services
 from downcroc.core.maintenance import MAINTENANCE
@@ -133,62 +134,39 @@ def list_threads(
     q: str | None = None,
     state: str = "all",
 ) -> list[ThreadOut]:
-    repo = _services(request).messages
-    # fetch a wider page to filter read/handled after projection
-    raw = repo.list_threads(
+    views, total = _services(request).messages.list_thread_views(
         account_id=account,
         batch_id=batch,
         q=q,
-        limit=10_000,
-        offset=0,
         newest_first=newest_first,
+        offset=offset,
+        limit=limit,
+        state=state,
     )
-    projected = [_thread_out(request, thread) for thread in raw]
-    if state == "unread":
-        projected = [item for item in projected if not item.read]
-    elif state == "handled":
-        projected = [item for item in projected if item.handled]
-    response.headers["X-Total-Count"] = str(len(projected))
-    return projected[offset : offset + limit]
+    response.headers["X-Total-Count"] = str(total)
+    return [_view_out(view) for view in views]
 
 
 @router.get("/api/threads/{thread_id}", response_model=ThreadDetailOut)
 def get_thread(thread_id: str, request: Request) -> ThreadDetailOut:
-    thread, messages = _services(request).messages.get_thread(thread_id)
+    _thread, messages = _services(request).messages.get_thread(thread_id)
     return ThreadDetailOut(
-        thread=_thread_out(request, thread),
+        thread=_view_out(_services(request).messages.thread_view(thread_id)),
         messages=[MessageSummaryOut.of(message) for message in messages],
     )
 
 
-def _thread_out(request: Request, thread) -> ThreadOut:
-    services = _services(request)
-    thread_id = thread.id
-    try:
-        _, summaries = services.messages.get_thread(thread_id)
-        messages = [services.messages.get_message(item.id) for item in summaries]
-    except Exception:  # noqa: BLE001
-        messages = []
-    participants: list[str] = []
-    for message in messages:
-        for address in (message.from_address, *message.to):
-            normalized = address.strip().lower()
-            if normalized and normalized not in participants:
-                participants.append(normalized)
-    last = max(messages, key=lambda item: item.date, default=None)
-    account_id = messages[0].account_id if messages else None
-    state = request.app.state.thread_state
-    read, handled = state.states([thread_id]).get(thread_id, (False, False))
+def _view_out(view) -> ThreadOut:
     return ThreadOut.of(
-        thread,
-        participants=participants,
-        last_from=last.from_address if last else None,
-        last_from_name=last.from_name if last else None,
-        last_message_at=last.date if last else thread.last_seen,
-        snippet=((last.body_text or last.subject) if last else thread.subject)[:280],
-        account_id=account_id,
-        read=read,
-        handled=handled,
+        view.thread,
+        participants=list(view.participants),
+        last_from=view.last_from,
+        last_from_name=view.last_from_name,
+        last_message_at=view.last_message_at,
+        snippet=view.snippet,
+        account_id=view.account_id,
+        read=view.read,
+        handled=view.handled,
     )
 
 
@@ -204,7 +182,7 @@ def set_thread_state(
     thread_id: str, request: Request, body: ThreadStateUpdate
 ) -> ThreadOut:
     services = _services(request)
-    services.messages.get_thread(thread_id)
+    services.messages.thread_view(thread_id)
     repo = request.app.state.thread_state
     repo.set(thread_id, body.read, body.handled)
     request.app.state.log.info(
@@ -213,61 +191,46 @@ def set_thread_state(
         read=repo.read(thread_id),
         handled=repo.handled(thread_id),
     )
-    thread, _ = services.messages.get_thread(thread_id)
-    return _thread_out(request, thread)
+    return _view_out(services.messages.thread_view(thread_id))
 
 
-@router.get("/api/threads/{thread_id}/timeline", response_model=list[dict[str, object]])
-def thread_timeline(thread_id: str, request: Request) -> list[dict[str, object]]:
+@router.get("/api/threads/{thread_id}/timeline", response_model=list[TimelineItemOut])
+def thread_timeline(thread_id: str, request: Request) -> list[TimelineItemOut]:
     services = _services(request)
-    services.messages.get_thread(thread_id)
-    _, summaries = services.messages.get_thread(thread_id)
-    items: list[dict[str, object]] = []
+    thread, summaries = services.messages.get_thread(thread_id)
+    items: list[TimelineItemOut] = []
     for summary in summaries:
         message = services.messages.get_message(summary.id)
         items.append(
-            {
-                "kind": "message",
-                "id": message.id,
-                "ts": message.date,
-                "from": message.from_address,
-                "to": list(message.to),
-                "subject": message.subject,
-                "state": message.reply_state,
-                "body": message.body_text,
-            }
-        )
-    jobs = services.jobs.list(limit=10_000)
-    thread, _ = services.messages.get_thread(thread_id)
-    root_message_id = thread.root_message_id
-    for job in jobs:
-        in_thread = (
-            job.message_id == root_message_id
-            or job.thread_root_job_id == thread_id
-            or job.id == thread_id
-            or job.message_id
-            in {item.get("id") for item in items if item["kind"] == "message"}
-        )
-        if not in_thread and job.thread_root_job_id is not None:
-            # match jobs whose thread root job belongs to this thread
-            root_job = next(
-                (j for j in jobs if j.id == job.thread_root_job_id),
-                None,
+            TimelineItemOut(
+                kind="message",
+                id=message.id,
+                ts=message.date,
+                from_address=message.from_address,
+                to=list(message.to),
+                subject=message.subject,
+                state=message.reply_state,
+                body=message.body_text,
             )
-            in_thread = bool(root_job and root_job.message_id == root_message_id)
-        if not in_thread:
-            continue
-        items.append(
-            {
-                "kind": "job",
-                "id": job.id,
-                "ts": job.sent_at or job.created_at,
-                "from": job.account_id,
-                "to": job.recipient,
-                "subject": job.subject,
-                "state": job.state.value,
-                "body": None,
-            }
         )
-    items.sort(key=lambda item: str(item.get("ts") or ""))
+    job_ids = [summary.job_id for summary in summaries if summary.job_id]
+    jobs = services.jobs.list_related(
+        thread_id=thread_id,
+        root_message_id=thread.root_message_id,
+        job_ids=job_ids,
+    )
+    for job in jobs:
+        items.append(
+            TimelineItemOut(
+                kind="job",
+                id=job.id,
+                ts=job.sent_at or job.created_at,
+                from_address=job.account_id or "",
+                to=job.recipient,
+                subject=job.subject,
+                state=job.state.value,
+                body=None,
+            )
+        )
+    items.sort(key=lambda item: item.ts or "")
     return items
