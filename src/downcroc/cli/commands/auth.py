@@ -45,18 +45,13 @@ def _report(paths, info) -> dict[str, Any]:
     return report
 
 
-def healthy(report: dict) -> bool:
-    return report["state"] == "running" and report["accepted"]
-
-
 def run(args: object) -> int:
     ui = build(args)
     paths, _, _ = load()
     report = _report(paths, running(paths.service_file))
-    ok = healthy(report)
     if ui.json_mode:
         json_out(report)
-        return 0 if ok else 1
+        return 0
     if report["state"] == "stopped":
         record({"auth": "downcroc is not running"})
         print("next: downcroc service start")

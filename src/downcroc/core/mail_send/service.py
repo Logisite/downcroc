@@ -19,7 +19,12 @@ from downcroc.core.mail_send.errors import (
 )
 from downcroc.core.outbound.jobs.create import require_usable
 from downcroc.domain.accounts import Account
-from downcroc.domain.errors import MessageNotFound
+from downcroc.domain.errors import (
+    AccountNotFound,
+    InvalidAccount,
+    JobNotFound,
+    MessageNotFound,
+)
 from downcroc.domain.jobs import Job
 from downcroc.domain.messages import Message
 from downcroc.mail.mime.builder import OutgoingAttachment
@@ -125,7 +130,7 @@ class MailService:
         if parent_job_id is not None:
             try:
                 parent = self._services.jobs.get(parent_job_id)
-            except Exception:  # noqa: BLE001
+            except JobNotFound:
                 parent = None
         in_reply_to = inbound.message_id or (parent.message_id if parent else None)
         references = tuple(inbound.references) + (
@@ -254,7 +259,7 @@ class MailService:
             return None
         try:
             return self._services.accounts.get(account_id)
-        except Exception:  # noqa: BLE001
+        except AccountNotFound, InvalidAccount:
             return None
 
     def _preview_blockers(

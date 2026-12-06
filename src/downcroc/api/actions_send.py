@@ -154,9 +154,3 @@ class SendPolicyMixin:
     def _send_code(self, account_id: str | None, **scope) -> str | None:
         blockers = self._send_blockers(account_id, **scope)
         return blockers[0].code if blockers else None
-
-    def _vault_blocker(self) -> BlockerOut:
-        raise NotImplementedError
-
-    def _hold_blocker(self, message: str) -> BlockerOut:
-        raise NotImplementedError

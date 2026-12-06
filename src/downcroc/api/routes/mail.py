@@ -14,8 +14,7 @@ from downcroc.api.schemas.mail import (
     MailSend,
 )
 from downcroc.core.bootstrap import Services
-from downcroc.core.mail_send import MailService
-from downcroc.domain.errors import BatchInvalid
+from downcroc.core.mail_send import MailRejected, MailService
 
 router = APIRouter(prefix="/api/mail", tags=["mail"])
 
@@ -55,7 +54,7 @@ async def store_attachments(
     for upload in files:
         data = await upload.read(max_bytes + 1)
         if len(data) > max_bytes:
-            raise BatchInvalid("attachment is above the size limit")
+            raise MailRejected("attachment is above the size limit")
         filename = upload.filename or "attachment"
         content_type = upload.content_type or "application/octet-stream"
         item = services.content.put_attachment(
