@@ -133,5 +133,10 @@ def test_backup_list_download_and_traversal(stack_factory, tmp_path: Path) -> No
     status, _body = stack.api.raw("GET", "/api/backups/listed.dncbak")
     assert status == 200
 
+    # the live database is not a bundle: neither listed nor downloadable
+    assert all(item["name"] != "downcroc.db" for item in listed)
+    status, _ = stack.api.raw("GET", "/api/backups/downcroc.db")
+    assert status in (404, 422)
+
     status, _ = stack.api.raw("GET", "/api/backups/../etc/passwd")
     assert status in (404, 422)

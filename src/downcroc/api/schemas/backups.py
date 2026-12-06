@@ -35,6 +35,12 @@ class BackupOut(BaseModel):
         )
 
 
+class BackupFileOut(BaseModel):
+    name: str
+    size: int
+    created_at: str
+
+
 class RestoreRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
