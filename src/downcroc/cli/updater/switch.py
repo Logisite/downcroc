@@ -20,8 +20,11 @@ from downcroc.runtime.install_layout import (
 
 
 def _junction(link: Path, target: Path) -> None:
+    # Pass every mklink argument separately. A single pre-quoted command string
+    # is re-quoted by subprocess with backslash-escaped quotes, which cmd.exe
+    # does not understand, and mklink then rejects the path as malformed.
     result = subprocess.run(
-        ["cmd", "/c", f'mklink /J "{link}" "{target}"'],
+        ["cmd", "/c", "mklink", "/J", str(link), str(target)],
         capture_output=True,
         text=True,
         check=False,
