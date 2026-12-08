@@ -114,7 +114,12 @@ class SlotResolver:
         if advance and work:
             working = [entry for entry in entries if entry.account_id in work]
             if working:
-                planning = working
+                kept = set(decision.held)
+                planning = [
+                    entry
+                    for entry in entries
+                    if entry.account_id in work or entry.account_id in kept
+                ]
         plan = choose_slots(
             planning,
             self._dispatch.smtp_seats,

@@ -168,6 +168,70 @@ def test_seat_moves_when_the_owner_has_no_work_left(stack_factory) -> None:
         gmail.stop()
 
 
+def test_seat_stays_when_the_owner_is_idle_and_after_batch_is_off(
+    stack_factory,
+) -> None:
+    gmail = FakeGmail().start()
+    try:
+        stack = stack_factory(
+            config_extra=dispatch_config(smtp_seat_after_batch=False),
+            accounts=[],
+            extra_providers=lambda fakes: gmail.provider_toml(fakes),
+        )
+        gmail.sent_sink = stack.fakes.deliver_sent
+        first = _connect_gmail(stack, gmail, "one@gmail.test")
+        second = _connect_gmail(stack, gmail, "two@gmail.test")
+        initial = submit(
+            stack,
+            campaign_of(
+                1,
+                options={"approval": "auto"},
+                routing={"mode": "fixed", "account": first},
+            ),
+            "initial.json",
+        )
+        until(lambda: stack.api.get(f"/api/batches/{initial['id']}")["state"] == "done")
+        holder = stack.api.get("/api/doctor/capacity")["smtp_active"][0]
+        worker = second if holder == first else first
+        before = len(
+            [
+                item
+                for item in events(stack).get("dispatch.smtp_seat", [])
+                if item.get("source") == "dispatch"
+            ]
+        )
+
+        stack.api.post("/api/service/pause", {"reason": "prepare api send"})
+        batch = submit(
+            stack,
+            campaign_of(
+                1,
+                options={"approval": "auto"},
+                routing={"mode": "fixed", "account": worker},
+            ),
+            "api.json",
+        )
+        stack.api.post("/api/service/resume", {})
+        until(lambda: stack.api.get(f"/api/batches/{batch['id']}")["state"] == "done")
+
+        assert stack.api.get("/api/doctor/capacity")["smtp_active"][0] == holder
+        seats = [
+            item
+            for item in events(stack).get("dispatch.smtp_seat", [])
+            if item.get("source") == "dispatch"
+        ]
+        assert len(seats) == before
+        sent = [
+            item
+            for item in events(stack).get("job.sent", [])
+            if item.get("job") == batch["recipients"][0]["id"]
+        ]
+        assert len(sent) == 1
+        assert sent[0]["transport"] == "gmail_api"
+    finally:
+        gmail.stop()
+
+
 def test_archived_accounts_do_not_hold_a_seat(stack_factory) -> None:
     stack = stack_factory(
         config_extra=dispatch_config(),

@@ -35,6 +35,7 @@ def dispatch_config(
     mail_days: int = 90,
     hourly_days: int = 90,
     daily_days: int = 730,
+    smtp_seat_after_batch: bool = True,
 ) -> str:
     defaults = DispatchSettings()
     followups = FollowUpSettings(
@@ -79,6 +80,7 @@ def dispatch_config(
         f"retry_jitter = {retry_jitter}\n"
         f"global_in_flight = {global_in_flight}\n"
         f"shutdown_join_s = {defaults.shutdown_join_s}\n"
+        f"smtp_seat_after_batch = {str(smtp_seat_after_batch).lower()}\n"
         "\n[followups]\n"
         f"check_s = {followups.check_s}\n"
         f"sync_timeout_s = {followups.sync_timeout_s}\n"
