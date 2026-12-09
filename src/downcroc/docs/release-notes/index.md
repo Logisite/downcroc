@@ -4,13 +4,19 @@ description: What changed in each release and what to do before upgrading.
 tags: [release, changelog]
 audience: user
 status: stable
-since: 1.4.1
+since: 1.4.2
 order: 0
 terminal:
-  summary: Current release is 1.4.1.
+  summary: Current release is 1.4.2.
 ---
 
 # Release notes
+
+## 1.4.2
+
+Fixes Windows self-update and keeps the sticky SMTP seat with its owner.
+
+See the full note in `release-notes/v1.4.2.md` at the repository root.
 
 ## 1.4.1
 

@@ -3,6 +3,12 @@
 Downcroc follows a release-note file per version under [`release-notes/`](release-notes/). This
 file is a short index. The release note is the canonical description of a release.
 
+## 1.4.2
+
+Fixes Windows self-update and keeps the sticky SMTP seat with its owner.
+
+See [`release-notes/v1.4.2.md`](release-notes/v1.4.2.md).
+
 ## 1.4.1
 
 Ships the web bundle assets so the browser client loads.
