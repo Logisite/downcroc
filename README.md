@@ -6,7 +6,7 @@
 [![CI](https://github.com/Logisite/downcroc/actions/workflows/wheel.yml/badge.svg?branch=master)](https://github.com/Logisite/downcroc/actions/workflows/wheel.yml)
 [![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue)](LICENSE)
 
-A local-first mail daemon for personalized outbound mail from your own Gmail and IMAP/SMTP accounts. Run campaigns, send threaded follow-ups, and track replies and bounces from a daemon, CLI, and browser client that all live on your machine. No hosted control plane, no data leaves your computer except the mail itself.
+A local-first mail daemon for personalized outbound mail from your own Gmail and IMAP/SMTP accounts. Run campaigns, send threaded follow-ups, and track replies and bounces from a daemon, CLI, and browser client that all live on your machine. No hosted control plane, no account to sign up for, and no dashboard that exists mainly to show you an upgrade prompt.
 
 ## Contents
 
@@ -33,9 +33,9 @@ downcroc account add --provider gmail --address you@example.com
 downcroc account connect <account_id>
 downcroc service install
 downcroc service start
-downcroc vault unlock
-downcroc ui        # open the browser client
-downcroc doctor    # verify the install
+downcroc vault unlock   # the daemon starts locked, because optimism is not authentication
+downcroc ui            # open the browser client in your actual browser
+downcroc doctor        # trust, but verify
 ```
 
 Windows (PowerShell):
@@ -48,12 +48,12 @@ By default the daemon binds to `127.0.0.1:8765` and starts with the vault locked
 
 ## Features
 
-- **Local-first:** configuration, database, message content, logs, and credentials stay on your machine.
+- **Local-first:** configuration, database, message content, logs, and credentials stay on your machine. No telemetry phone-home, no surprise terms-of-service updates at 2am.
 - **Your mailboxes:** Gmail over OAuth, or IMAP/SMTP accounts including app-password flows.
 - **Campaigns:** validate, preview, submit, approve, pause, and monitor batch sends from JSON or CSV input, with per-account quota, sending windows, jitter, and holds.
 - **Threaded follow-ups:** follow-up steps anchor to the parent message that actually reached each recipient, and stop on reply, bounce, or suppression.
 - **One API, three clients:** the CLI, the browser client (`downcroc ui`), and extensions share the daemon's loopback HTTP API. The browser signs in with a one-time link and a session cookie; the CLI uses a per-run bearer token.
-- **Visibility:** structured JSONL logs, `status` and `doctor` views, per-account statistics, and queue/capacity inspection with honest ETAs.
+- **Visibility:** structured JSONL logs you can actually grep at 3am, `status` and `doctor` views, per-account statistics, and queue/capacity inspection with honest ETAs (no optimistic minute-away finishes for tomorrow's quota).
 - **Recovery:** encrypted credential vault, backup and restore, and a self-update path that stages the new version beside the old one and rolls back on failure.
 
 ## Installation
@@ -91,6 +91,8 @@ downcroc uninstall --purge   # also removes config, data, and state
 
 ## Sending a campaign
 
+Validate first. Regret is expensive, and it usually arrives in bulk.
+
 ```sh
 downcroc batch validate campaign.json
 downcroc batch preview campaign.json
@@ -127,7 +129,7 @@ downcroc mail list
 
 ## Documentation
 
-Downcroc ships an offline documentation book (Part I: The Craft, Part II: The Commands, Part III: The Machine), readable in the terminal or the browser:
+Downcroc ships an offline documentation book (Part I: The Craft, Part II: The Commands, Part III: The Machine), readable in the terminal or the browser. Offline matters: documentation should still load when the server it documents does not.
 
 ```sh
 downcroc docs                         # open the terminal docs browser
@@ -154,7 +156,7 @@ Configuration is read at runtime; account-level policy overrides take precedence
 ## Security model
 
 - Credentials live in an encrypted local vault, never in the application database.
-- The daemon API binds to loopback only and requires a per-run bearer token; the browser client never sees that token and uses an `HttpOnly`, `SameSite=Strict` session cookie with CSRF checks on writes.
+- The daemon API binds to loopback only and requires a per-run bearer token. The internet has enough doors into your machines already. The browser client never sees that token; it uses an `HttpOnly`, `SameSite=Strict` session cookie with CSRF checks on writes.
 - Secrets must not appear in logs, events, API responses, error messages, or backup bundles; sensitive fields are scrubbed at logging boundaries.
 - Run the daemon as a regular user, not root.
 
@@ -172,7 +174,7 @@ flowchart TD
     D --> G[Structured JSONL logs]
 ```
 
-The CLI and browser communicate with the daemon over loopback HTTP. The daemon owns all state and orchestrates sending, inbound processing, and follow-up planning. IMAP watcher threads never touch SQLite directly; they hand work to the ingester.
+The CLI and browser communicate with the daemon over loopback HTTP. The daemon owns all state and orchestrates sending, inbound processing, and follow-up planning. IMAP watcher threads never touch SQLite directly; they hand work to the ingester, like well-behaved plumbing.
 
 ## Development
 
