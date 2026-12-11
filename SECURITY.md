@@ -54,7 +54,8 @@ Out of scope:
 - social engineering
 - macOS, which is outside the release 1 support scope
 
-## Safe harbour
+## A note on Python
 
-Good-faith research that follows this policy is welcome. Do not access data that is not yours, do
-not disrupt a running service, and do not test against accounts or mailboxes you do not own.
+Downcroc is written in Python, a language that treats its developers as consenting adults. An underscore means private, unless you decide otherwise. Type hints are hints. Nothing in the language will stop you from doing something unwise to your own installation, and that is by design: Python assumes you know what you are doing and would rather you find out anyway.
+
+We extend the same courtesy to security researchers. Good-faith research that follows this policy is welcome, under three conditions borrowed from the language's social contract: do not access data that is not yours, do not disrupt a running service, and do not test against accounts or mailboxes you do not own. The language trusts you. Please be worthy of it.
