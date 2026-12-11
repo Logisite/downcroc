@@ -12,6 +12,8 @@ dist/
 # local notes and work items
 .scratch/
 plan-scraps.txt
+/AGENTS.md
+/plan/
 
 # secrets and runtime data
 .env
