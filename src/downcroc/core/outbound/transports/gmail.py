@@ -66,8 +66,9 @@ class GmailDelivery:
         )
         project_id = self._project_id(binding)
         thread_id = self._resolve_thread_id(job, account)
-        try:
-            result = await asyncio.to_thread(
+
+        async def call(with_thread: str | None) -> gmail_api.GmailSendResult:
+            return await asyncio.to_thread(
                 gmail_api.send,
                 spec,
                 account,
@@ -75,12 +76,48 @@ class GmailDelivery:
                 wire,
                 timeout_s=self._settings.api_timeout_s,
                 project_id=project_id,
-                thread_id=thread_id,
+                thread_id=with_thread,
             )
+
+        try:
+            result = await call(thread_id)
         except gmail_api.GmailApiFailure as error:
-            return self._failed(
-                job, account, binding, started_at, attempt_id, error, project_id
+            if error.status != 404 or thread_id is None:
+                return self._failed(
+                    job,
+                    account,
+                    binding,
+                    started_at,
+                    attempt_id,
+                    error,
+                    project_id,
+                    thread_id=thread_id,
+                )
+            # The recorded thread does not exist in this mailbox (deleted, or
+            # recorded under another account). The wire still carries correct
+            # In-Reply-To/References headers, so retry once without threadId
+            # instead of failing the job permanently.
+            self._log.warning(
+                "gmail.thread_retry",
+                job=job.id,
+                account=account.id,
+                binding=binding.id,
+                thread_id=thread_id,
+                code=error.code,
             )
+            try:
+                result = await call(None)
+            except gmail_api.GmailApiFailure as retry_error:
+                return self._failed(
+                    job,
+                    account,
+                    binding,
+                    started_at,
+                    attempt_id,
+                    retry_error,
+                    project_id,
+                    thread_id=None,
+                )
         self._recorder.record(
             job,
             account,
@@ -135,6 +172,7 @@ class GmailDelivery:
         attempt_id: str,
         error: gmail_api.GmailApiFailure,
         project_id: str | None,
+        thread_id: str | None = None,
     ) -> AttemptResult:
         if error.uncertain:
             return self._uncertain(job, account, binding, started_at, attempt_id, error)
@@ -192,6 +230,7 @@ class GmailDelivery:
             quota=error.quota,
             retryable=deferred,
             retry_after_s=error.retry_after_s,
+            thread_id=thread_id,
             detail=error.message[:500],
             project_id=error.project_id or project_id,
         )
@@ -262,12 +301,12 @@ class GmailDelivery:
         if job.thread_root_job_id and job.thread_root_job_id not in candidates:
             candidates.append(job.thread_root_job_id)
         for job_id in candidates:
+            # Gmail thread IDs are per-mailbox. A thread recorded under a
+            # different account does not exist in this mailbox, and sending
+            # with it earns a 404, so never fall back to an unscoped lookup.
             thread_id = self._attempts.provider_thread_id_for_job(
                 job_id, account_id=account.id
             )
-            if thread_id:
-                return thread_id
-            thread_id = self._attempts.provider_thread_id_for_job(job_id)
             if thread_id:
                 return thread_id
         return None

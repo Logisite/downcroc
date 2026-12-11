@@ -29,6 +29,7 @@ class FakeGmail:
     _send_failure: tuple[int, dict[str, object], dict[str, str]] | None = None
     _omit_thread_id: bool = False
     _overwrite_message_id: bool = False
+    send_thread_ids: list[str | None] = field(default_factory=list)
     _server: ThreadingHTTPServer | None = None
     _thread: threading.Thread | None = None
     _lock: threading.Lock = field(default_factory=threading.Lock)
@@ -308,6 +309,36 @@ class FakeGmail:
                 except json.JSONDecodeError, UnicodeDecodeError:
                     payload = {}
             raw = _wire(payload) if isinstance(payload, dict) else b""
+            requested = payload.get("threadId") if isinstance(payload, dict) else None
+            with self._lock:
+                self.send_thread_ids.append(
+                    requested if isinstance(requested, str) else None
+                )
+                known = requested is None or any(
+                    message.thread == str(requested) for message in self._messages
+                )
+            if not known:
+                # Real Gmail rejects sends against threads that do not exist
+                # in the mailbox with this exact 404.
+                self._json(
+                    handler,
+                    404,
+                    {
+                        "error": {
+                            "code": 404,
+                            "message": "Requested entity was not found.",
+                            "errors": [
+                                {
+                                    "message": "Requested entity was not found.",
+                                    "domain": "global",
+                                    "reason": "notFound",
+                                }
+                            ],
+                            "status": "NOT_FOUND",
+                        }
+                    },
+                )
+                return
             with self._lock:
                 self._history += 1
                 message_id = f"{self._history:x}"

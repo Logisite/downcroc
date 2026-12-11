@@ -60,6 +60,7 @@ class GmailApiFailure(Exception):
         uncertain: bool = False,
         retry_after_s: int | None = None,
         project_id: str | None = None,
+        status: int | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
@@ -70,6 +71,7 @@ class GmailApiFailure(Exception):
         self.uncertain = uncertain
         self.retry_after_s = retry_after_s
         self.project_id = project_id
+        self.status = status
 
 
 def send(
@@ -240,6 +242,7 @@ def _failure(
             "gmail_history_expired",
             message,
             project_id=project_id,
+            status=status,
         )
     if status == 401:
         return GmailApiFailure(
@@ -247,12 +250,14 @@ def _failure(
             message,
             auth=True,
             project_id=project_id,
+            status=status,
         )
     if status == 403 and reasons & DISABLED_REASONS:
         return GmailApiFailure(
             "gmail_api_disabled",
             message,
             project_id=_project(payload) or project_id,
+            status=status,
         )
     if status == 403 and reasons & RATE_REASONS:
         return GmailApiFailure(
@@ -261,6 +266,7 @@ def _failure(
             quota=True,
             retry_after_s=_retry_after(response, message),
             project_id=project_id,
+            status=status,
         )
     if status == 429:
         return GmailApiFailure(
@@ -269,6 +275,7 @@ def _failure(
             quota=True,
             retry_after_s=_retry_after(response, message),
             project_id=project_id,
+            status=status,
         )
     if status >= 500:
         return GmailApiFailure(
@@ -277,17 +284,20 @@ def _failure(
             transient=True,
             uncertain=True,
             project_id=project_id,
+            status=status,
         )
     if status == 403:
         return GmailApiFailure(
             "gmail_api_forbidden",
             message,
             project_id=project_id,
+            status=status,
         )
     return GmailApiFailure(
         "gmail_api_failed",
         message,
         project_id=project_id,
+        status=status,
     )
 
 
