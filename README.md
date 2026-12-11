@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  A local-first mail daemon for personalized outbound mail from your own Gmail and IMAP/SMTP accounts.
+  A local-first mail daemon built to crash, sending campaigns and threaded follow-ups from your own email accounts.
 </p>
 
 Downcroc is a daemon you run on your own machine. It does three things: it sends campaign and batch mail from your own mailboxes under your own quota and scheduling policy, it tracks the replies and bounces that come back, and it sends follow-up steps threaded to the parent message each recipient actually received. State lives in a local SQLite database and content store. Credentials live in an encrypted vault. Nothing is hosted, and nothing phones home.
