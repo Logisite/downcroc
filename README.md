@@ -1,54 +1,76 @@
-<pre>
-█▀▀▄ █▀▀█ █   █ █▀▀▄ █▀▀▀ █▀▀▄ █▀▀█ █▀▀▀
-█  █ █  █ █   █ █  █ █    █  █ █  █ █
-█  █ █  █ █ █ █ █  █ █    █    █  █ █
-█  █ █  █ █▄█▄█ █  █ █    █    █  █ █
-▀▀▀▀ ▀▀▀▀ ▀   ▀ ▀  ▀ ▀▀▀▀ ▀    ▀▀▀▀ ▀▀▀▀
-</pre>
+# downcroc
 
-![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
-![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f)
-![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue)
-![Local-first](https://img.shields.io/badge/data-stays%20local-6f42c1)
+[![Python](https://img.shields.io/badge/python-3.14%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f)](https://github.com/Logisite/downcroc)
+[![Latest release](https://img.shields.io/github/v/release/Logisite/downcroc)](https://github.com/Logisite/downcroc/releases)
+[![CI](https://github.com/Logisite/downcroc/actions/workflows/wheel.yml/badge.svg?branch=master)](https://github.com/Logisite/downcroc/actions/workflows/wheel.yml)
+[![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue)](LICENSE)
 
-**Downcroc** is a local-first mail daemon for sending personalized mail from your own Gmail or IMAP/SMTP accounts. It runs on your machine, stores data locally, and operates without a hosted control plane.
+A local-first mail daemon for personalized outbound mail from your own Gmail and IMAP/SMTP accounts. Run campaigns, send threaded follow-ups, and track replies and bounces from a daemon, CLI, and browser client that all live on your machine. No hosted control plane, no data leaves your computer except the mail itself.
 
-## Overview
+## Contents
 
-Downcroc manages campaign and batch sending, delivery tracking, replies and bounces, follow-ups, and operational visibility from a local daemon and CLI. Credentials are stored in an encrypted local vault, and the daemon exposes a loopback-only HTTP API.
+- [Quick start](#quick-start)
+- [Features](#features)
+- [Installation](#installation)
+- [Sending a campaign](#sending-a-campaign)
+- [Follow-ups](#follow-ups)
+- [Documentation](#documentation)
+- [Configuration](#configuration)
+- [Security model](#security-model)
+- [How it works](#how-it-works)
+- [Development](#development)
+- [License](#license)
 
-## Key capabilities
+## Quick start
 
-- **Local-first operation** — configuration, database, message content, logs, and credentials remain on your machine.
-- **Bring your own mailboxes** — connect Gmail (OAuth) or IMAP/SMTP accounts (including app-password flows where applicable).
-- **Batch and campaign sending** — validate, preview, submit, approve, schedule, pause/hold, and monitor sends with policy and quota controls.
-- **Reply-aware workflows** — track threads, replies, bounces, suppression, and follow-ups locally.
-- **Operational visibility** — structured JSONL logs, service/doctor/status views, statistics, and capacity/queue inspection.
-- **Recovery and portability** — encrypted vault, backup/restore workflows, and user-service operation.
-
-## Requirements
-
-- Python 3.14 or newer
-- Linux or Windows
-- A supported mailbox/account configuration (for Gmail, OAuth is recommended)
-
-> macOS is out of scope for the current release support target.
-
-## Installation
-
-### Linux / POSIX shells
+Requirements: Python 3.14 or newer, on Linux or Windows.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.sh | sh
+downcroc init
+downcroc account add --provider gmail --address you@example.com
+downcroc account connect <account_id>
+downcroc service install
+downcroc service start
+downcroc vault unlock
+downcroc ui        # open the browser client
+downcroc doctor    # verify the install
 ```
 
-### Windows (PowerShell)
+Windows (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.ps1 | iex
 ```
 
-### Offline install
+By default the daemon binds to `127.0.0.1:8765` and starts with the vault locked. macOS is not a supported platform.
+
+## Features
+
+- **Local-first:** configuration, database, message content, logs, and credentials stay on your machine.
+- **Your mailboxes:** Gmail over OAuth, or IMAP/SMTP accounts including app-password flows.
+- **Campaigns:** validate, preview, submit, approve, pause, and monitor batch sends from JSON or CSV input, with per-account quota, sending windows, jitter, and holds.
+- **Threaded follow-ups:** follow-up steps anchor to the parent message that actually reached each recipient, and stop on reply, bounce, or suppression.
+- **One API, three clients:** the CLI, the browser client (`downcroc ui`), and extensions share the daemon's loopback HTTP API. The browser signs in with a one-time link and a session cookie; the CLI uses a per-run bearer token.
+- **Visibility:** structured JSONL logs, `status` and `doctor` views, per-account statistics, and queue/capacity inspection with honest ETAs.
+- **Recovery:** encrypted credential vault, backup and restore, and a self-update path that stages the new version beside the old one and rolls back on failure.
+
+## Installation
+
+Linux / POSIX shells:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.ps1 | iex
+```
+
+Offline install from a release wheel:
 
 ```sh
 scripts/install.sh --wheel downcroc-<version>-py3-none-any.whl
@@ -58,45 +80,16 @@ scripts/install.sh --wheel downcroc-<version>-py3-none-any.whl
 .\scripts\install.ps1 -Wheel .\downcroc-<version>-py3-none-any.whl
 ```
 
-### Update and uninstall
+Update and uninstall:
 
 ```sh
 downcroc update --check
 downcroc update
-downcroc uninstall          # removes launcher/environment; keeps config/data/state
-downcroc uninstall --purge  # also removes config/data/state
+downcroc uninstall           # removes launcher and environment; keeps config, data, and state
+downcroc uninstall --purge   # also removes config, data, and state
 ```
 
-## Quick start
-
-```sh
-downcroc init
-downcroc account add --provider gmail --address you@example.com
-downcroc account connect <account_id>
-downcroc doctor
-```
-
-Run as a user service:
-
-```sh
-downcroc service install
-downcroc service start
-downcroc service status
-```
-
-Or run in the foreground:
-
-```sh
-downcroc serve
-```
-
-By default the daemon binds to `127.0.0.1:8765` and starts with the vault locked. Unlock when needed:
-
-```sh
-downcroc vault unlock
-```
-
-## Sending and batch workflows
+## Sending a campaign
 
 ```sh
 downcroc batch validate campaign.json
@@ -107,15 +100,11 @@ downcroc job list
 downcroc failed list
 ```
 
-Interactive mode is available via:
-
-```sh
-downcroc
-```
+Running `downcroc` with no arguments opens the interactive CLI.
 
 ## Follow-ups
 
-Downcroc supports follow-up steps defined in campaigns and retroactive follow-up declarations on existing campaign batches (including status, update, remove, and retire workflows), with threaded replies derived from the parent message chain.
+Follow-up steps can be declared inside a campaign or added later to an existing batch. They inherit the parent message's threading (`In-Reply-To` and `References` use the delivered Message-ID, including for Gmail API sends where Google rewrites the header) and stop when the recipient replies, bounces, or is suppressed.
 
 ```sh
 downcroc batch followups declare <parent_batch_id> fu1.json --step fu1
@@ -138,7 +127,7 @@ downcroc mail list
 
 ## Documentation
 
-Downcroc includes a packaged, offline documentation book (Part I: The Craft, Part II: The Commands, Part III: The Machine).
+Downcroc ships an offline documentation book (Part I: The Craft, Part II: The Commands, Part III: The Machine), readable in the terminal or the browser:
 
 ```sh
 downcroc docs                         # open the terminal docs browser
@@ -148,6 +137,8 @@ downcroc docs 31-seats-and-threads    # read a topic
 downcroc docs --open                  # open the current page in your browser
 downcroc help vault                   # short terminal help
 ```
+
+See also the [changelog](CHANGELOG.md) and [release notes](release-notes/).
 
 ## Configuration
 
@@ -162,13 +153,14 @@ Configuration is read at runtime; account-level policy overrides take precedence
 
 ## Security model
 
-- Credentials are stored in the encrypted local vault, not in the application database.
-- The daemon API binds to loopback and requires a per-run bearer token (with limited public endpoints as designed).
-- Secrets must not be written to logs, events, API responses, or backup bundles.
-- Sensitive fields are scrubbed at logging boundaries.
-- Run the daemon as a regular user (not root).
+- Credentials live in an encrypted local vault, never in the application database.
+- The daemon API binds to loopback only and requires a per-run bearer token; the browser client never sees that token and uses an `HttpOnly`, `SameSite=Strict` session cookie with CSRF checks on writes.
+- Secrets must not appear in logs, events, API responses, error messages, or backup bundles; sensitive fields are scrubbed at logging boundaries.
+- Run the daemon as a regular user, not root.
 
-## Architecture (high level)
+See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+
+## How it works
 
 ```mermaid
 flowchart TD
@@ -180,38 +172,25 @@ flowchart TD
     D --> G[Structured JSONL logs]
 ```
 
-The CLI communicates with the daemon over loopback HTTP. The daemon owns state and orchestrates sending, inbound processing, and follow-up planning.
+The CLI and browser communicate with the daemon over loopback HTTP. The daemon owns all state and orchestrates sending, inbound processing, and follow-up planning. IMAP watcher threads never touch SQLite directly; they hand work to the ingester.
 
 ## Development
-
-From a source checkout:
 
 ```sh
 uv sync
 uv run downcroc --version
 uv run pytest
-uv run ruff check --fix .
-uv run ruff format .
-uv run ruff check .
-uv run ruff format --check .
 ```
 
-Build artifacts:
-
-```sh
-uv build
-uv sync --group build
-uv run python scripts/build_binary.py pyinstaller
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full development guide, including lint/format commands, the black-box test rules, and schema change workflow.
 
 ## Project resources
 
 - [Changelog](CHANGELOG.md)
 - [Release notes](release-notes/)
 - [Security policy](SECURITY.md)
-- [Design notes](plan/)
+- [Contributing](CONTRIBUTING.md)
 - [License](LICENSE)
-- [Documentation book plan](plan/15-docs-book.md)
 
 ## License
 
