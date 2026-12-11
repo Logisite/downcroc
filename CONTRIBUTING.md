@@ -1,6 +1,6 @@
 # Contributing to downcroc
 
-Thanks for your interest. This file is the short version of how the project is developed; `contributing/ai-agents.md` is the full rule set for maintainers and agents, and `plan/` (maintainer-local, untracked) is the design it follows. When they disagree, code wins.
+This file describes how downcroc is developed. `contributing/ai-agents.md` is the full rule set for maintainers and agents; `plan/` (maintainer-local, untracked) is the design it follows. When they disagree, code wins.
 
 If you are an AI agent, read `contributing/ai-agents.md` first and follow it. Maintainers keep an untracked local copy at the repository root as `AGENTS.md`; the tracked copy under `contributing/` is the same text.
 
@@ -8,9 +8,9 @@ If you are an AI agent, read `contributing/ai-agents.md` first and follow it. Ma
 
 - Python 3.14 or newer
 - [uv](https://docs.astral.sh/uv/) for every Python command
-- Node 22 and pnpm 9, only if you touch the web bundle in `web/`
+- Node 22 and pnpm 9, only for work on the web bundle in `web/`
 
-macOS is out of scope for release 1: no CI leg, no artifact, no installer, no support commitment. Linux and Windows are the targets. The darwin fallbacks in `runtime/paths.py` and `runtime/service/units.py` stay untouched; do not delete them or refactor around them.
+macOS is out of scope for release 1: no CI leg, no artifact, no installer, no support commitment. Linux and Windows are the targets. The darwin fallbacks in `runtime/paths.py` and `runtime/service/units.py` stay untouched. Do not delete them, and do not refactor around them.
 
 ## Setup
 
@@ -21,9 +21,9 @@ uv sync
 uv run downcroc --version
 ```
 
-Use `uv run ...` for everything. Never call `.venv/bin/python` or other virtualenv binaries directly, and never hand-edit dependency tables or `uv.lock`: use `uv add` / `uv remove`.
+Use `uv run ...` for every Python command. Do not call `.venv/bin/python` or other virtualenv binaries directly. Do not hand-edit dependency tables or `uv.lock`; use `uv add` and `uv remove`.
 
-To try the daemon without touching your real config, database, vault, or logs:
+For manual checks that must not touch real config, database, vault, or logs, isolate the home directory:
 
 ```sh
 HOME=/tmp/opencode/downcroc-home \
@@ -36,19 +36,19 @@ The daemon binds `127.0.0.1:8765` and starts locked. Unlock through `POST /api/v
 
 ## Code rules
 
-- **Vertical slices.** Each slice owns one feature end to end; shared primitives live in their layer (`domain` pure, adapters isolated, orchestration in `core`). Wire services in `core/bootstrap.py`, never in routes or feature modules.
-- **Keep files under control.** Every Python source and test file stays under 400 lines. Split by responsibility into focused package modules instead of growing a god module, and do not compress code to fit.
+- **Vertical slices.** Each slice owns one feature end to end. Shared primitives live in their layer: `domain` pure, adapters isolated, orchestration in `core`. Wire services in `core/bootstrap.py`, not in routes or feature modules.
+- **File size.** Every Python source and test file stays under 400 lines. Split by responsibility into focused package modules. Do not compress code to fit, and do not grow god modules.
 - **Short functions**, formatted by Ruff defaults. Break long expressions into named helpers. Few comments. No `TODO` or `FIXME`. No em dashes in code, output, docs, or commits.
-- **Boundaries that must not move:** IMAP watcher threads never touch SQLite (they hand work to the ingester); the API is loopback-only behind the per-run bearer token (`/api/health` and the OAuth callback are the only public routes); credentials must never reach logs, events, API responses, error messages, or backup bundles.
-- **Diagnostics through `EventLogger`** with structured fields (`log.info("event.name", field=value)`), never `print`. If an error cannot be found from the logs, the logs are not doing their job: unexpected failures log the event, ids, error class, detail, and traceback.
-- **Provider declarations** live in `src/downcroc/providers/declarations/*.toml`; a new provider should not need a code change.
-- **Terminal UI:** Textual is the invisible engine under custom Rich widgets (`cli/docs/blocks.py` is the design system). Never use a stock Textual widget without restyling it through that system.
+- **Boundaries that do not move.** IMAP watcher threads never touch SQLite; they hand work to the ingester. The API is loopback-only behind the per-run bearer token; `/api/health` and the OAuth callback are the only public routes. Credentials must never reach logs, events, API responses, error messages, or backup bundles.
+- **Diagnostics through `EventLogger`** with structured fields (`log.info("event.name", field=value)`), never `print`. If an error cannot be found from the logs, the logs are not doing their job. Unexpected failures log the event, ids, error class, detail, and traceback.
+- **Provider declarations** live in `src/downcroc/providers/declarations/*.toml`. A new provider should not require a code change.
+- **Terminal UI.** Textual is the invisible engine under custom Rich widgets; `cli/docs/blocks.py` is the design system. Do not use a stock Textual widget without restyling it through that system.
 
 ## Lint, format, fast checks
 
-Ruff runs with shipped defaults; there is no `[tool.ruff]` config and you must not add one. Fix findings in code instead of suppressing them, and never write to linter override or exception allowlist files to silence checks.
+Ruff runs with its shipped defaults. There is no `[tool.ruff]` config, and adding one is out of bounds. Fix findings in code instead of suppressing them. Do not write to linter override or exception allowlist files to silence checks; fix the underlying issue or report a linter bug.
 
-After a change, in this order (the plain check runs once; `--fix` already resolved what it can):
+After a change, in this order. Fix first, then check once:
 
 ```sh
 uv run ruff check --fix .
@@ -61,12 +61,12 @@ uv run python -m compileall -q src
 
 ## Tests
 
-Acceptance is proven by black-box tests in `tests/` that start the real daemon and drive it over real HTTP, storage, and logs. Run with `uv run pytest`.
+Acceptance is proven by black-box tests in `tests/` that start the real daemon and drive it over real HTTP, storage, and logs. Run them with `uv run pytest`.
 
-- While working on a ticket, run only that ticket's file, for example `uv run pytest -q tests/test_batches.py`. Run the full suite once at the end.
+- While working on a ticket, run only that ticket's file, for example `uv run pytest -q tests/test_batches.py`. Run the full suite once at the end, not after every ticket.
 - Fake only external SMTP, IMAP, and OAuth servers. Do not mock daemon modules, service objects, SQLite, or the HTTP layer.
-- Do not add internal-only unit tests unless asked.
-- When a check needs detail, capture full output to a file once and search it instead of rerunning:
+- Do not add internal-only unit tests unless asked. The external suite is the acceptance gate.
+- When a check needs detail, capture the full output to a file once and search it. Do not rerun the suite to see a failure:
 
 ```sh
 uv run pytest -vv tests/test_lifecycle.py > /tmp/opencode/pytest.log 2>&1
@@ -83,17 +83,17 @@ DOWNROC_DB_URL=sqlite:////tmp/downcroc-alembic.db \
   uv run alembic revision --autogenerate -m "describe the change"
 ```
 
-Review the generated file, remove unrelated autogenerate noise, add a downgrade only where the template lacks one, then run `uv run alembic upgrade head` against a fresh database before committing. Revisions live in `src/downcroc/store/db/migrations/versions`; the daemon runs `upgrade head` at startup.
+Review the generated file, remove unrelated autogenerate noise, and add a downgrade only where the template lacks one. Run `uv run alembic upgrade head` against a fresh database before committing. Revisions live in `src/downcroc/store/db/migrations/versions`; the daemon runs `upgrade head` at startup.
 
 ## Web bundle
 
-The browser client is built from `web/` (Vite + SolidJS):
+The browser client is built from `web/` (Vite and SolidJS):
 
 ```sh
 cd web && pnpm install --no-frozen-lockfile && pnpm build
 ```
 
-CI copies `web/dist` into `src/downcroc/web/dist` before `uv build`. Build output is gitignored: never commit `dist`.
+CI copies `web/dist` into `src/downcroc/web/dist` before `uv build`. Build output is gitignored. Do not commit `dist`.
 
 ## Docs
 
@@ -104,11 +104,11 @@ uv run python scripts/docs_map.py check
 uv run python scripts/glossary.py check
 ```
 
-Every config field must be documented in `src/downcroc/docs/part-iii/38-config.md` with its default; the docs map enforces this.
+Every config field must be documented in `src/downcroc/docs/part-iii/38-config.md` with its default. The docs map enforces this.
 
 ## Commits and releases
 
-One commit per ticket, after live checks: `type(scope): lowercase summary`, under 72 characters, no body, footers, or emoji. Work in vertical slices and leave the code better than you found it.
+One commit per ticket, after live checks: `type(scope): lowercase summary`, under 72 characters, no body, footers, or emoji. Leave the code better than you found it.
 
 Do not bump the version in a feature change. Releases are maintainer-driven: `scripts/bump_version.py` (for example `--bump minor`), a real note at `release-notes/vX.Y.Z.md`, summaries in `CHANGELOG.md` and the docs release-notes index, then tag `vX.Y.Z`.
 
