@@ -4,6 +4,10 @@ Thanks for stopping by. Downcroc is a small, maintainer-run project, and contrib
 
 This guide covers how to get set up, how to make a change, and how to get it reviewed. For how the software itself works, read the documentation book (`downcroc docs`); for the maintainers' internal rule set, see `contributing/ai-agents.md`.
 
+## Contributing with an AI agent
+
+If you use a coding agent to make your change, point it at `contributing/ai-agents.md` before it starts. That file is the maintainers' full rule set: project layout and boundaries, testing rules, the schema-change workflow, and commit format. Following it up front saves a round of review comments later. You remain responsible for the pull request either way, and agent-written changes go through exactly the same checks and review as hand-written ones.
+
 ## Before you start
 
 For anything beyond a small, obvious fix, please open an issue first and describe the problem and the approach you have in mind. It takes two minutes and saves everyone from spending hours on a change that turns out to be unwanted or headed in the wrong direction. Small fixes (typos, broken links, one-line bugs) do not need an issue; open the pull request directly.
