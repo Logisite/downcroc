@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---|---|
-| 1.3.x | yes |
-| 1.2.x and older | no |
+| 1.4.x | yes |
+| 1.3.x and older | no |
 
 Security fixes land on the latest patch release. If you run an older release, upgrade before
 reporting a vulnerability that may already be fixed.
@@ -39,10 +39,12 @@ with synthetic values.
 
 In scope:
 
-- the local daemon, HTTP API, CLI, vault, backup and restore, and installer scripts
+- the local daemon, HTTP API, CLI, browser client session (handoff nonce, session cookie, CSRF), vault, backup and restore, and installer and self-update scripts
 - credential handling and log redaction
 - authentication and loopback boundary checks
-- crafted campaign, CSV, template, backup, or follow-up input
+- crafted campaign, CSV, template, backup, upload bundle, or follow-up input, including path traversal and archive extraction attacks
+- the extension host and its capability broker (privilege escalation, credential access)
+- retention and deletion behavior for job, mail, and thread metadata
 - dependency vulnerabilities that affect a shipped artifact
 
 Out of scope:
