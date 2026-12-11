@@ -32,9 +32,8 @@ Use `uv run ...` for everything, and use `uv add` / `uv remove` for dependencies
 Want to run the daemon by hand without touching your real mail setup? Point its home at a scratch directory:
 
 ```sh
-HOME=/tmp/opencode/downcroc-home \
-XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_STATE_HOME= \
-UV_CACHE_DIR=/root/.cache/uv \
+export HOME="$(mktemp -d)"
+unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
 uv run downcroc serve
 ```
 

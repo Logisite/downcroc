@@ -130,7 +130,7 @@ grep -n "FAILED\|assert\|Error" /tmp/opencode/pytest.log
 ```sh
 HOME=/tmp/opencode/downcroc-home \
 XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_STATE_HOME= \
-UV_CACHE_DIR=/root/.cache/uv \
+UV_CACHE_DIR=/tmp/opencode/uv-cache \
 uv run downcroc serve
 ```
 
