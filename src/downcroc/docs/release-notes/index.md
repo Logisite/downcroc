@@ -4,13 +4,19 @@ description: What changed in each release and what to do before upgrading.
 tags: [release, changelog]
 audience: user
 status: stable
-since: 1.4.2
+since: 1.5.0
 order: 0
 terminal:
-  summary: Current release is 1.4.2.
+  summary: Current release is 1.5.0.
 ---
 
 # Release notes
+
+## 1.5.0
+
+Retention keeps follow-up threading after content prune; WTFPL license; refreshed docs.
+
+See the full note in `release-notes/v1.5.0.md` at the repository root.
 
 ## 1.4.2
 

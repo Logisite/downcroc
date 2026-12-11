@@ -3,6 +3,12 @@
 Downcroc follows a release-note file per version under [`release-notes/`](release-notes/). This
 file is a short index. The release note is the canonical description of a release.
 
+## 1.5.0
+
+Retention keeps follow-up threading after content prune; WTFPL license; refreshed docs.
+
+See [`release-notes/v1.5.0.md`](release-notes/v1.5.0.md).
+
 ## 1.4.2
 
 Fixes Windows self-update and keeps the sticky SMTP seat with its owner.
