@@ -118,8 +118,8 @@ uv run pytest                      # black-box acceptance suite
   that file. For pytest:
 
 ```sh
-uv run pytest -vv tests/test_lifecycle.py > /tmp/opencode/pytest.log 2>&1
-grep -n "FAILED\|assert\|Error" /tmp/opencode/pytest.log
+uv run pytest -vv tests/test_lifecycle.py > /tmp/downcroc/pytest.log 2>&1
+grep -n "FAILED\|assert\|Error" /tmp/downcroc/pytest.log
 ```
 
   Do not rerun the suite to see a failure, and do not pipe through `tail` in a
@@ -128,9 +128,9 @@ grep -n "FAILED\|assert\|Error" /tmp/opencode/pytest.log
   vault, or logs:
 
 ```sh
-HOME=/tmp/opencode/downcroc-home \
+HOME=/tmp/downcroc/downcroc-home \
 XDG_CONFIG_HOME= XDG_DATA_HOME= XDG_STATE_HOME= \
-UV_CACHE_DIR=/tmp/opencode/uv-cache \
+UV_CACHE_DIR=/tmp/downcroc/uv-cache \
 uv run downcroc serve
 ```
 

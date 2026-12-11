@@ -64,8 +64,8 @@ uv run pytest                            # full suite, once at the end
 If a test fails and the output is long, save it to a file and search the file instead of rerunning:
 
 ```sh
-uv run pytest -vv tests/test_lifecycle.py > /tmp/opencode/pytest.log 2>&1
-grep -n "FAILED\|assert\|Error" /tmp/opencode/pytest.log
+uv run pytest -vv tests/test_lifecycle.py > /tmp/downcroc-pytest.log 2>&1
+grep -n "FAILED\|assert\|Error" /tmp/downcroc-pytest.log
 ```
 
 ## How the tests work
