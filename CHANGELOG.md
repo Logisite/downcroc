@@ -3,6 +3,12 @@
 Downcroc follows a release-note file per version under [`release-notes/`](release-notes/). This
 file is a short index. The release note is the canonical description of a release.
 
+## 1.5.1
+
+Fixes Gmail sends dying on stale thread IDs: scoped resolution, one threadless retry.
+
+See [`release-notes/v1.5.1.md`](release-notes/v1.5.1.md).
+
 ## 1.5.0
 
 Retention keeps follow-up threading after content prune; WTFPL license; refreshed docs.

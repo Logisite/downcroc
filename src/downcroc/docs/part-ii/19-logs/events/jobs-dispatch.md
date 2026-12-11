@@ -22,6 +22,13 @@ Events around the dispatch/send cycle, job leasing and retries, and batch comple
 - `dispatch.error` (**debug**, **warning**, or **error** depending on case) — an error while dispatching/sending a job or within the cycle. Emitted for domain errors (level chosen by error kind), for per-job exceptions (a job failure must not kill the cycle), and for unexpected cycle errors.
   - Common fields (as applicable): `job`, `account`, `code`, `error` (exception/type name), `detail` (truncated message), `traceback` (truncated). Field set varies by path.
 
+- `gmail.thread_retry` (**warning**) — a Gmail API send was rejected with 404 for the supplied `threadId` (the recorded thread does not exist in the sending mailbox), so the send is retried once without it. The wire message still carries `In-Reply-To`/`References` headers.
+  - `job`: job id.
+  - `account`: account id.
+  - `binding`: transport binding id.
+  - `thread_id`: the discarded thread id.
+  - `code`: the original failure code.
+
 - `dispatch.allowance_spent` (**warning**) — an account had due work but no remaining daily allowance for the day (logged once per account/day while the condition holds).
   - `account`: account id.
   - `day`: the quota day.
