@@ -3,7 +3,7 @@ name = "downcroc"
 version = "1.4.2"
 description = "Always-on local mail daemon for personalised mail from your own accounts"
 readme = "README.md"
-license = "Apache-2.0"
+license = "WTFPL"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md"]
 authors = [
     { name = "Logisite", email = "divinechinemeremeke@gmail.com" }

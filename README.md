@@ -8,7 +8,7 @@
 
 ![Python 3.14](https://img.shields.io/badge/python-3.14-3776AB?logo=python&logoColor=white)
 ![Platform: Linux | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f)
-![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)
+![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue)
 ![Local-first](https://img.shields.io/badge/data-stays%20local-6f42c1)
 
 **Downcroc** is a local-first mail daemon for sending personalized mail from your own Gmail or IMAP/SMTP accounts. It runs on your machine, stores data locally, and operates without a hosted control plane.
@@ -215,4 +215,4 @@ uv run python scripts/build_binary.py pyinstaller
 
 ## License
 
-Licensed under the Apache License 2.0. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Licensed under the Do What The Fuck You Want To Public License (WTFPL), version 2. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

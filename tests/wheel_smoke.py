@@ -82,7 +82,7 @@ def _check_artifacts(dist: Path) -> None:
 def _check_metadata() -> str:
     distribution = metadata.distribution("downcroc")
     expected = distribution.metadata.get("License-Expression")
-    if expected != "Apache-2.0":
+    if expected != "WTFPL":
         _fail(f"wheel metadata licence is {expected!r}")
     entry_points = {
         entry.name
