@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/downcroc-logo.png" alt="downcroc" width="440">
+  <img src="assets/downcroc-logo-transparent.png" alt="downcroc" width="440">
 </p>
 
 <p align="center">
