@@ -10,7 +10,7 @@ import pytest
 from downcroc.core.inbound import idle
 from downcroc.core.inbound.idle import IdleLoops
 from downcroc.core.inbound.signals import WatchFailure
-from downcroc.runtime.config.sections_mail import InboundSettings
+from downcroc.runtime.config.sections.mail import InboundSettings
 
 
 class _FakeClient:

@@ -108,3 +108,18 @@ class ThreadLinkRow(Base):
         Text, ForeignKey("threads.id", ondelete="CASCADE"), primary_key=True
     )
     relation: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class ThreadSignalRow(Base):
+    """Reply and bounce facts that outlive the messages they came from.
+
+    Follow-up planning must still know a thread was answered after mail
+    retention deletes the inbound messages, so their thread root keeps the
+    signal here.
+    """
+
+    __tablename__ = "thread_signal_archive"
+
+    root_message_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    reply: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    bounce: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

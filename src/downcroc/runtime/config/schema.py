@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from downcroc.core.connectivity.settings import ConnectivitySettings
 from downcroc.extensions.config import ExtensionSettings
-from downcroc.runtime.config.sections_mail import (
+from downcroc.runtime.config.sections.mail import (
     ConfigSettings,
     ConnectSettings,
     EventsSettings,
@@ -13,16 +13,18 @@ from downcroc.runtime.config.sections_mail import (
     OutboundSettings,
     VaultSettings,
 )
-from downcroc.runtime.config.sections_runtime import (
+from downcroc.runtime.config.sections.runtime import (
     BackfillSettings,
     CliSettings,
     DaemonSettings,
-    DispatchSettings,
-    FollowUpSettings,
     LoggingSettings,
     RetentionSettings,
-    SendingSettings,
     WebSettings,
+)
+from downcroc.runtime.config.sections.send import (
+    DispatchSettings,
+    FollowUpSettings,
+    SendingSettings,
 )
 
 __all__ = [

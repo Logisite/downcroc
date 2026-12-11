@@ -20,7 +20,7 @@ from downcroc.domain.jobs import Job, JobState
 from downcroc.runtime.clock import parse_utc
 from downcroc.store.repositories.jobs import JobRepo
 from downcroc.store.repositories.messages import MessageRepo
-from downcroc.store.repositories.thread_signals import ThreadSignals
+from downcroc.store.repositories.messages.signals import ThreadSignals
 
 PENDING = frozenset(
     {
@@ -121,7 +121,7 @@ class Planner:
     def initial_jobs(self, batch_id: str, limit: int) -> list[Job]:
         return [
             job
-            for job in self._jobs.list(batch_id=batch_id, limit=limit)
+            for job in self._jobs.initial_jobs_for_batch(batch_id, limit)
             if job.step_key is None and job.state in SENT
         ]
 

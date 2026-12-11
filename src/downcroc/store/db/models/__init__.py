@@ -16,12 +16,13 @@ from downcroc.store.db.models.extensions import (
     ExtensionStateRow,
 )
 from downcroc.store.db.models.followups import FollowUpDeclarationRow
-from downcroc.store.db.models.jobs import JobRow
+from downcroc.store.db.models.jobs import JobArchiveRow, JobRow
 from downcroc.store.db.models.messages import (
     AttachmentRow,
     MessageRow,
     ThreadLinkRow,
     ThreadRow,
+    ThreadSignalRow,
 )
 from downcroc.store.db.models.policy import PolicyOverrideRow
 from downcroc.store.db.models.runtime_state import RuntimeStateRow
@@ -47,6 +48,7 @@ __all__ = [
     "ExtensionStateRow",
     "FailedJobRow",
     "FollowUpDeclarationRow",
+    "JobArchiveRow",
     "JobRow",
     "MessageRow",
     "OAuthClientRow",
@@ -56,5 +58,6 @@ __all__ = [
     "SendAttemptRow",
     "ThreadLinkRow",
     "ThreadRow",
+    "ThreadSignalRow",
     "ThreadStateRow",
 ]

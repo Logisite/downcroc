@@ -526,7 +526,7 @@ class OutboundService(JobFacade):
         while current is not None and current not in seen and references < 1000:
             seen.add(current)
             try:
-                parent = self._jobs.get(current)
+                parent = self._jobs.thread_job(current)
             except JobNotFound:
                 break
             if in_reply_to is None:

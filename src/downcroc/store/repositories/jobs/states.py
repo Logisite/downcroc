@@ -7,7 +7,7 @@ from downcroc.domain.errors import JobNotFound
 from downcroc.domain.jobs import Job, JobState
 from downcroc.runtime.clock import utc_now
 from downcroc.store.db.models import JobRow
-from downcroc.store.repositories.job_mapping import to_job
+from downcroc.store.repositories.jobs.mapping import to_job
 
 _SENDABLE = (JobState.QUEUED.value, JobState.RETRY_WAIT.value)
 

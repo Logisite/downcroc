@@ -31,6 +31,7 @@ def dispatch_config(
     followup_defer_s: float = 1.0,
     retention_check_s: float = 3600.0,
     jobs_days: int = 30,
+    jobs_metadata_days: int = 0,
     jobs_max: int = 10_000,
     mail_days: int = 90,
     hourly_days: int = 90,
@@ -46,6 +47,7 @@ def dispatch_config(
     retention = RetentionSettings(
         check_s=retention_check_s,
         jobs_days=jobs_days,
+        jobs_metadata_days=jobs_metadata_days,
         jobs_max=jobs_max,
         mail_days=mail_days,
         hourly_days=hourly_days,
@@ -88,6 +90,7 @@ def dispatch_config(
         "\n[retention]\n"
         f"check_s = {retention.check_s}\n"
         f"jobs_days = {retention.jobs_days}\n"
+        f"jobs_metadata_days = {retention.jobs_metadata_days}\n"
         f"jobs_max = {retention.jobs_max}\n"
         f"mail_days = {retention.mail_days}\n"
         f"hourly_days = {retention.hourly_days}\n"

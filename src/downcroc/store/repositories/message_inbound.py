@@ -13,9 +13,10 @@ from downcroc.runtime.ids import new_id
 from downcroc.store.db.models.accounts import AccountStateRow
 from downcroc.store.db.models.jobs import JobRow
 from downcroc.store.db.models.messages import AttachmentRow, MessageRow, ThreadLinkRow
-from downcroc.store.repositories import replies, thread_signals
+from downcroc.store.repositories import replies
+from downcroc.store.repositories.messages import signals as thread_signals
+from downcroc.store.repositories.messages.signals import ThreadSignals
 from downcroc.store.repositories.replies import BatchTotals
-from downcroc.store.repositories.thread_signals import ThreadSignals
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from downcroc.domain.batches import Batch, BatchKind, BatchState, NewBatch
 from downcroc.domain.errors import BatchNotFound
-from downcroc.store.db.models import BatchRow, JobRow
+from downcroc.store.db.models import BatchRow, JobArchiveRow, JobRow
 
 
 @dataclass(frozen=True)
@@ -206,6 +206,10 @@ class BatchRepo:
             )
             bodies = tuple(job.body_ref for job in jobs)
             if jobs:
+                ids = [job.id for job in jobs]
+                session.execute(
+                    delete(JobArchiveRow).where(JobArchiveRow.job_id.in_(ids))
+                )
                 session.execute(delete(JobRow).where(JobRow.batch_id == batch_id))
             session.delete(row)
         return BatchDelete(batch_id, len(jobs), bodies)

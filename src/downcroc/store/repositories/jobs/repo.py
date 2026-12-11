@@ -2,16 +2,22 @@ from __future__ import annotations
 
 import json
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from downcroc.domain.errors import JobNotFound
 from downcroc.domain.jobs import Job, JobState, NewJob
 from downcroc.runtime.clock import utc_now
 from downcroc.store.db.models import JobRow
-from downcroc.store.repositories.job_mapping import to_job, to_row
-from downcroc.store.repositories.job_senders import JobSenderRepo
-from downcroc.store.repositories.job_states import JobStateRepo
+from downcroc.store.repositories.jobs.archive import (
+    archived_initial_jobs,
+    archived_job_by_id,
+    archived_thread_jobs,
+)
+from downcroc.store.repositories.jobs.mapping import to_job, to_row
+from downcroc.store.repositories.jobs.retention import JobRetentionRepo
+from downcroc.store.repositories.jobs.senders import JobSenderRepo
+from downcroc.store.repositories.jobs.states import JobStateRepo
 
 _SENDABLE = (JobState.QUEUED.value, JobState.RETRY_WAIT.value)
 _ACTIVE = (
@@ -22,7 +28,7 @@ _ACTIVE = (
 )
 
 
-class JobRepo(JobSenderRepo, JobStateRepo):
+class JobRepo(JobSenderRepo, JobStateRepo, JobRetentionRepo):
     def __init__(self, sessions: sessionmaker[Session]) -> None:
         self._sessions = sessions
 
@@ -85,6 +91,28 @@ class JobRepo(JobSenderRepo, JobStateRepo):
         query = query.order_by(*order).offset(offset).limit(limit)
         with self._sessions() as session:
             return [to_job(row) for row in session.scalars(query)]
+
+    def initial_jobs_for_batch(self, batch_id: str, limit: int) -> list[Job]:
+        """Live roots of a batch plus any pruned roots kept in the archive."""
+        live = self.list(batch_id=batch_id, limit=limit)
+        with self._sessions() as session:
+            archived = archived_initial_jobs(session, batch_id, limit)
+        known = {job.id for job in live}
+        merged = [*live, *(job for job in archived if job.id not in known)]
+        merged.sort(key=lambda job: (job.created_at, job.id))
+        return merged[:limit]
+
+    def thread_job(self, job_id: str) -> Job:
+        """A job for thread walks: the live row, else its archived copy."""
+        try:
+            return self.get(job_id)
+        except JobNotFound:
+            pass
+        with self._sessions() as session:
+            archived = archived_job_by_id(session, job_id)
+        if archived is None:
+            raise JobNotFound(f"no job {job_id}")
+        return archived
 
     def count(
         self,
@@ -152,6 +180,11 @@ class JobRepo(JobSenderRepo, JobStateRepo):
             grouped: dict[str, list[Job]] = {}
             for row in rows:
                 grouped.setdefault(row.thread_root_job_id or "", []).append(to_job(row))
+            for root, archived in archived_thread_jobs(session, root_ids).items():
+                combined = grouped.setdefault(root, [])
+                known = {job.id for job in combined}
+                combined.extend(job for job in archived if job.id not in known)
+                combined.sort(key=lambda job: (job.created_at, job.id))
             return grouped
 
     def pending_followups(self, limit: int = 1000) -> list[Job]:
@@ -329,38 +362,6 @@ class JobRepo(JobSenderRepo, JobStateRepo):
                 )
             )
             return [(row[0], row[1], row[2], row[3], row[4]) for row in rows]
-
-    def prunable(self, cutoff: str, keep: int) -> list[Job]:
-        terminal = (
-            JobState.SENT.value,
-            JobState.SENT_UNCONFIRMED.value,
-            JobState.FAILED.value,
-            JobState.CANCELLED.value,
-        )
-        with self._sessions() as session:
-            rows = list(
-                session.scalars(
-                    select(JobRow)
-                    .where(JobRow.state.in_(terminal))
-                    .order_by(
-                        func.coalesce(JobRow.sent_at, JobRow.updated_at),
-                        JobRow.id,
-                    )
-                )
-            )
-            total = len(rows)
-            return [
-                to_job(row)
-                for index, row in enumerate(rows)
-                if total - index > keep or (row.sent_at or row.updated_at) < cutoff
-            ]
-
-    def delete_many(self, job_ids: list[str]) -> int:
-        if not job_ids:
-            return 0
-        with self._sessions.begin() as session:
-            result = session.execute(delete(JobRow).where(JobRow.id.in_(job_ids)))
-            return int(result.rowcount or 0)
 
     def ids_in_states(self, batch_id: str, states: tuple[JobState, ...]) -> list[str]:
         wanted = tuple(state.value for state in states)

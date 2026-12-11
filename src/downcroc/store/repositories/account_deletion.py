@@ -20,6 +20,7 @@ from downcroc.store.db.models import (
     ActivityHourlyRow,
     AttemptRow,
     BatchRow,
+    JobArchiveRow,
     JobRow,
     MessageRow,
     QuotaBucketRow,
@@ -141,9 +142,11 @@ class AccountDeletionRepo:
             bodies = tuple(job.body_ref for job in doomed)
             batches = tuple(sorted({job.batch_id for job in doomed}))
             if doomed:
+                ids = [job.id for job in doomed]
                 session.execute(
-                    delete(JobRow).where(JobRow.id.in_([job.id for job in doomed]))
+                    delete(JobArchiveRow).where(JobArchiveRow.job_id.in_(ids))
                 )
+                session.execute(delete(JobRow).where(JobRow.id.in_(ids)))
             self._detach_batches(session, account_id)
             session.delete(row)
             return AccountDelete(account_id, 0, len(doomed), bodies, batches)

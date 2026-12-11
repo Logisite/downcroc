@@ -79,3 +79,35 @@ class JobRow(Base):
     paused_at: Mapped[str | None] = mapped_column(Text)
     paused_reason: Mapped[str | None] = mapped_column(Text)
     client_request_id: Mapped[str | None] = mapped_column(Text)
+
+
+class JobArchiveRow(Base):
+    """Planning metadata kept after a job row is pruned.
+
+    Follow-ups rebuild their ancestor chain from parent links and Message-IDs
+    and render from the parent's recipient, variables, and subject, so those
+    fields must outlive content retention. This row holds no message bodies.
+    """
+
+    __tablename__ = "job_thread_archive"
+    __table_args__ = (Index("ix_job_thread_archive_root", "thread_root_job_id"),)
+
+    job_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    batch_id: Mapped[str] = mapped_column(Text, nullable=False)
+    account_id: Mapped[str | None] = mapped_column(Text)
+    thread_root_job_id: Mapped[str] = mapped_column(Text, nullable=False)
+    parent_job_id: Mapped[str | None] = mapped_column(Text)
+    step_key: Mapped[str | None] = mapped_column(Text)
+    recipient: Mapped[str] = mapped_column(Text, nullable=False)
+    recipient_name: Mapped[str | None] = mapped_column(Text)
+    vars_json: Mapped[str] = mapped_column(Text, nullable=False)
+    subject: Mapped[str] = mapped_column(Text, nullable=False)
+    source_kind: Mapped[str] = mapped_column(Text, nullable=False)
+    source_key: Mapped[str | None] = mapped_column(Text)
+    source_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    delivered_message_id: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text, nullable=False)
+    sent_at: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text, nullable=False)
+    archived_at: Mapped[str] = mapped_column(Text, nullable=False)

@@ -176,6 +176,7 @@ def test_pruning_expired_rows_keeps_stored_totals(stack_factory) -> None:
     config = dispatch_config(
         retention_check_s=0.05,
         jobs_days=30,
+        jobs_metadata_days=30,
         mail_days=90,
         hourly_days=1,
     )
@@ -226,7 +227,7 @@ def test_pruning_expired_rows_keeps_stored_totals(stack_factory) -> None:
 
     until(
         lambda: (
-            {"jobs", "messages", "activity_hourly"}
+            {"job_content", "jobs", "messages", "activity_hourly"}
             <= {
                 item["table"]
                 for item in events(stack).get("retention.pruned", [])
@@ -238,6 +239,12 @@ def test_pruning_expired_rows_keeps_stored_totals(stack_factory) -> None:
 
     assert stack.api.get(f"/api/jobs?batch={batch['id']}") == []
     assert stack.api.get(f"/api/messages?account={account}") == []
+    with closing(_database(stack)) as conn:
+        archived = conn.execute(
+            "select job_id, message_id from job_thread_archive where job_id = ?",
+            (job["id"],),
+        ).fetchall()
+    assert archived == [(job["id"], job["message_id"])]
     assert _summary(stack) == before_summary
     assert _batches(stack) == before_batches
 
@@ -247,11 +254,13 @@ def test_pruning_expired_rows_keeps_stored_totals(stack_factory) -> None:
     assert _batches(stack) == before_batches
 
     pruned = events(stack)["retention.pruned"]
+    content = next(item for item in pruned if item["table"] == "job_content")
     jobs = next(item for item in pruned if item["table"] == "jobs")
     mail = next(item for item in pruned if item["table"] == "messages")
     hourly = next(item for item in pruned if item["table"] == "activity_hourly")
+    assert content["count"] == 1
+    assert content["bytes"] > 0
     assert jobs["count"] == 1
-    assert jobs["bytes"] > 0
     assert mail["count"] == 1
     assert mail["bytes"] > 0
     assert hourly["count"] == len(hours)

@@ -312,8 +312,13 @@ because they cannot be reconstructed from job rows.
 
 ### Retention
 
-`[retention]` controls four independent schedules: terminal jobs (`jobs_days`, `jobs_max`),
-received mail (`mail_days`), hourly activity (`hourly_days`), and daily activity (`daily_days`).
+`[retention]` controls independent schedules: finished-job content (`jobs_days`), finished-job
+rows and threading ids (`jobs_metadata_days`, default never, bounded by `jobs_max`), received
+mail (`mail_days`), hourly activity (`hourly_days`), and daily activity (`daily_days`). Job
+bodies are pruned at `jobs_days` while the row stays, so a follow-up can still be created months
+later; when a row itself is pruned, its planning metadata is copied to `job_thread_archive` and
+follow-up planning merges archived roots back in. Mail bodies and attachments are pruned at
+`mail_days`, but each thread root keeps its reply and bounce facts in `thread_signal_archive`.
 The retention loop runs every `check_s` seconds. Pruning job and mail rows never changes a
 stored total; the daily rows remain the long-lived history. Every prune logs
 `retention.pruned` with the table, row count, and bytes removed.
@@ -503,8 +508,8 @@ Backups carry the app version and the Alembic revision. See `09-backup-restore.m
 
 | Thing | Default | Configurable | Notes |
 |---|---|---|---|
-| Jobs | 30 days or 10,000 rows | yes | oldest completed first; pending never pruned |
-| Mail bodies and messages | 90 days | yes, per account | attachments pruned with their message |
+| Jobs | body 30 days; rows kept until 1,000,000 | yes | oldest completed first; pending never pruned; bodies before rows, ids archived on row prune |
+| Mail bodies and messages | 90 days | yes, per account | attachments pruned with their message; reply/bounce facts kept per thread root |
 | Hourly activity | 90 days | yes | rolled into daily at local midnight before pruning |
 | Daily activity | 730 days | yes | the long memory, survives job and mail pruning |
 | Batch counters | as long as the batch | yes | the batch row outlives its jobs |

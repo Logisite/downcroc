@@ -61,7 +61,7 @@ class FollowUpStopper:
         if parent.state is BatchState.CANCELLED:
             return "batch_cancelled"
         try:
-            root = self._jobs.get(job.thread_root_job_id)
+            root = self._jobs.thread_job(job.thread_root_job_id)
         except JobNotFound:
             return None
         context = self._planner.context([root])

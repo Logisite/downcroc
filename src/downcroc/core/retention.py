@@ -88,6 +88,9 @@ class RetentionService:
         now = datetime.now(UTC)
         tables: dict[str, int] = {}
         total_bytes = 0
+        content, content_bytes = self._prune_job_content()
+        tables["job_content"] = content
+        total_bytes += content_bytes
         jobs, job_bytes = self._prune_jobs()
         tables["jobs"] = jobs
         total_bytes += job_bytes
@@ -102,7 +105,11 @@ class RetentionService:
             day_key(now.astimezone() - timedelta(days=self._settings.daily_days))
         )
         tables["activity_daily"] = daily
-        sizes = {"jobs": job_bytes, "messages": message_bytes}
+        sizes = {
+            "jobs": job_bytes,
+            "job_content": content_bytes,
+            "messages": message_bytes,
+        }
         for table, count in tables.items():
             if count:
                 self._log.info(
@@ -113,12 +120,22 @@ class RetentionService:
                 )
         return RetentionResult(tables=tables, bytes=total_bytes)
 
-    def _prune_jobs(self) -> tuple[int, int]:
+    def _prune_job_content(self) -> tuple[int, int]:
         cutoff = utc_after(-self._settings.jobs_days * 86_400)
+        chosen = self._jobs.content_prunable(cutoff)
+        if not chosen:
+            return 0, 0
+        removed_bytes = sum(self._content.discard(job.body_ref) for job in chosen)
+        self._jobs.clear_body_refs([job.id for job in chosen])
+        return len(chosen), removed_bytes
+
+    def _prune_jobs(self) -> tuple[int, int]:
+        days = self._settings.jobs_metadata_days
+        cutoff = utc_after(-days * 86_400) if days else None
         chosen = self._jobs.prunable(cutoff, self._settings.jobs_max)
         if not chosen:
             return 0, 0
-        paths = [job.body_ref for job in chosen]
+        paths = [job.body_ref for job in chosen if job.body_ref]
         removed_bytes = sum(self._content.discard(path) for path in paths)
         removed = self._jobs.delete_many([job.id for job in chosen])
         return removed, removed_bytes

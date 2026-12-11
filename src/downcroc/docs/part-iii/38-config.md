@@ -87,9 +87,10 @@ Follow-up planning settings.
 Retention and pruning settings.
 
 - `retention.check_s` (default `3600.0`, 0.05–86400): Seconds between retention passes.
-- `retention.jobs_days` (default `30`, 1–3650): Days to keep finished jobs.
-- `retention.jobs_max` (default `10000`, 1–1000000): Maximum finished jobs to keep.
-- `retention.mail_days` (default `90`, 1–3650): Days to keep inbound messages.
+- `retention.jobs_days` (default `30`, 1–3650): Days to keep the content of finished jobs.
+- `retention.jobs_metadata_days` (default `0`, 0–3650): Days to keep finished job rows and their threading ids; 0 keeps them until `jobs_max` or an explicit delete.
+- `retention.jobs_max` (default `1000000`, 1–1000000): Maximum finished job rows to keep.
+- `retention.mail_days` (default `90`, 1–3650): Days to keep inbound message bodies and attachments.
 - `retention.hourly_days` (default `90`, 1–3650): Days to keep hourly activity rows.
 - `retention.daily_days` (default `730`, 1–3650): Days to keep daily activity rows.
 

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from downcroc.domain.jobs import Job
 from downcroc.runtime.clock import utc_now
 from downcroc.store.db.models import JobRow
-from downcroc.store.repositories.job_mapping import to_job
+from downcroc.store.repositories.jobs.mapping import to_job
 
 
 class JobSenderRepo:
