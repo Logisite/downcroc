@@ -1,18 +1,20 @@
 # Contributing to downcroc
 
-This file describes how downcroc is developed. `contributing/ai-agents.md` is the full rule set for maintainers and agents; `plan/` (maintainer-local, untracked) is the design it follows. When they disagree, code wins.
+Thanks for stopping by. Downcroc is a small, maintainer-run project, and contributions of every size are welcome: bug reports with good logs, documentation fixes, new tests, and code changes alike. A typo fix that makes the docs clearer is a real contribution. So is a well-described bug.
 
-If you are an AI agent, read `contributing/ai-agents.md` first and follow it. Maintainers keep an untracked local copy at the repository root as `AGENTS.md`; the tracked copy under `contributing/` is the same text.
+This guide covers how to get set up, how to make a change, and how to get it reviewed. For how the software itself works, read the documentation book (`downcroc docs`); for the maintainers' internal rule set, see `contributing/ai-agents.md`.
 
-## Prerequisites
+## Before you start
 
-- Python 3.14 or newer
-- [uv](https://docs.astral.sh/uv/) for every Python command
-- Node 22 and pnpm 9, only for work on the web bundle in `web/`
+For anything beyond a small, obvious fix, please open an issue first and describe the problem and the approach you have in mind. It takes two minutes and saves everyone from spending hours on a change that turns out to be unwanted or headed in the wrong direction. Small fixes (typos, broken links, one-line bugs) do not need an issue; open the pull request directly.
 
-macOS is out of scope for release 1: no CI leg, no artifact, no installer, no support commitment. Linux and Windows are the targets. The darwin fallbacks in `runtime/paths.py` and `runtime/service/units.py` stay untouched. Do not delete them, and do not refactor around them.
+A few project facts worth knowing up front:
 
-## Setup
+- Downcroc targets **Linux and Windows**. macOS is out of scope for release 1, so please do not spend effort on macOS-specific fixes.
+- Python 3.14 or newer is required, and [uv](https://docs.astral.sh/uv/) runs every Python command in this project.
+- The web bundle in `web/` needs Node 22 and pnpm 9, but only if your change touches it.
+
+## Getting set up
 
 ```sh
 git clone https://github.com/Logisite/downcroc
@@ -21,9 +23,9 @@ uv sync
 uv run downcroc --version
 ```
 
-Use `uv run ...` for every Python command. Do not call `.venv/bin/python` or other virtualenv binaries directly. Do not hand-edit dependency tables or `uv.lock`; use `uv add` and `uv remove`.
+Use `uv run ...` for everything, and use `uv add` / `uv remove` for dependencies. Do not call `.venv/bin/python` directly, and do not hand-edit `pyproject.toml` dependency tables or `uv.lock`.
 
-For manual checks that must not touch real config, database, vault, or logs, isolate the home directory:
+Want to run the daemon by hand without touching your real mail setup? Point its home at a scratch directory:
 
 ```sh
 HOME=/tmp/opencode/downcroc-home \
@@ -32,23 +34,11 @@ UV_CACHE_DIR=/root/.cache/uv \
 uv run downcroc serve
 ```
 
-The daemon binds `127.0.0.1:8765` and starts locked. Unlock through `POST /api/vault/unlock`. `uv run downcroc logs --follow` tails the JSONL log.
+The daemon binds to `127.0.0.1:8765` and starts locked. Unlock with `downcroc vault unlock`, and tail its logs with `uv run downcroc logs --follow`.
 
-## Code rules
+## Running the checks
 
-- **Vertical slices.** Each slice owns one feature end to end. Shared primitives live in their layer: `domain` pure, adapters isolated, orchestration in `core`. Wire services in `core/bootstrap.py`, not in routes or feature modules.
-- **File size.** Every Python source and test file stays under 400 lines. Split by responsibility into focused package modules. Do not compress code to fit, and do not grow god modules.
-- **Short functions**, formatted by Ruff defaults. Break long expressions into named helpers. Few comments. No `TODO` or `FIXME`. No em dashes in code, output, docs, or commits.
-- **Boundaries that do not move.** IMAP watcher threads never touch SQLite; they hand work to the ingester. The API is loopback-only behind the per-run bearer token; `/api/health` and the OAuth callback are the only public routes. Credentials must never reach logs, events, API responses, error messages, or backup bundles.
-- **Diagnostics through `EventLogger`** with structured fields (`log.info("event.name", field=value)`), never `print`. If an error cannot be found from the logs, the logs are not doing their job. Unexpected failures log the event, ids, error class, detail, and traceback.
-- **Provider declarations** live in `src/downcroc/providers/declarations/*.toml`. A new provider should not require a code change.
-- **Terminal UI.** Textual is the invisible engine under custom Rich widgets; `cli/docs/blocks.py` is the design system. Do not use a stock Textual widget without restyling it through that system.
-
-## Lint, format, fast checks
-
-Ruff runs with its shipped defaults. There is no `[tool.ruff]` config, and adding one is out of bounds. Fix findings in code instead of suppressing them. Do not write to linter override or exception allowlist files to silence checks; fix the underlying issue or report a linter bug.
-
-After a change, in this order. Fix first, then check once:
+Before opening a pull request, run the same checks CI runs:
 
 ```sh
 uv run ruff check --fix .
@@ -59,59 +49,88 @@ uv lock --check
 uv run python -m compileall -q src
 ```
 
-## Tests
+Ruff uses its default settings; there is intentionally no project-specific Ruff config. If Ruff flags something, fix the code rather than suppressing the warning.
 
-Acceptance is proven by black-box tests in `tests/` that start the real daemon and drive it over real HTTP, storage, and logs. Run them with `uv run pytest`.
+For tests, run the file for the area you touched while you work, and the full suite once before you submit:
 
-- While working on a ticket, run only that ticket's file, for example `uv run pytest -q tests/test_batches.py`. Run the full suite once at the end, not after every ticket.
-- Fake only external SMTP, IMAP, and OAuth servers. Do not mock daemon modules, service objects, SQLite, or the HTTP layer.
-- Do not add internal-only unit tests unless asked. The external suite is the acceptance gate.
-- When a check needs detail, capture the full output to a file once and search it. Do not rerun the suite to see a failure:
+```sh
+uv run pytest -q tests/test_batches.py   # area you changed
+uv run pytest                            # full suite, once at the end
+```
+
+If a test fails and the output is long, save it to a file and search the file instead of rerunning:
 
 ```sh
 uv run pytest -vv tests/test_lifecycle.py > /tmp/opencode/pytest.log 2>&1
 grep -n "FAILED\|assert\|Error" /tmp/opencode/pytest.log
 ```
 
-## Schema changes
+## How the tests work
 
-Generate revisions with the Alembic CLI, never by hand:
+The test suite is **black-box acceptance testing**. Each test starts the real daemon and talks to it over real HTTP, with a real SQLite database and real log files. The only things faked are the outside world: SMTP, IMAP, and OAuth servers.
 
-```sh
-DOWNROC_DB_URL=sqlite:////tmp/downcroc-alembic.db uv run alembic upgrade head
-DOWNROC_DB_URL=sqlite:////tmp/downcroc-alembic.db \
-  uv run alembic revision --autogenerate -m "describe the change"
-```
+That means:
 
-Review the generated file, remove unrelated autogenerate noise, and add a downgrade only where the template lacks one. Run `uv run alembic upgrade head` against a fresh database before committing. Revisions live in `src/downcroc/store/db/migrations/versions`; the daemon runs `upgrade head` at startup.
+- Do not mock daemon modules, service objects, SQLite, or the HTTP layer in tests. If a test needs to observe behavior, it should observe it the way a user would: through the API, the CLI, the database file, or the logs.
+- Do not add narrow internal unit tests for implementation details. Tests here prove behavior, not internals.
+- Seeded test accounts and fake mail servers live in `tests/harness/`; start there when writing a test.
 
-## Web bundle
+This is the convention reviewers enforce most strictly, so it is worth getting right before you write code rather than after.
 
-The browser client is built from `web/` (Vite and SolidJS):
+## Making a change
 
-```sh
-cd web && pnpm install --no-frozen-lockfile && pnpm build
-```
+1. Branch from `master` (`git checkout -b fix/short-description`).
+2. Keep the pull request to **one logical change**. Separate fixes for separate bugs make review faster and releases easier.
+3. Add or update tests in `tests/` alongside the change.
+4. Update documentation when behavior changes. The docs book lives in `src/downcroc/docs/`; two checks must stay green:
 
-CI copies `web/dist` into `src/downcroc/web/dist` before `uv build`. Build output is gitignored. Do not commit `dist`.
+   ```sh
+   uv run python scripts/docs_map.py check
+   uv run python scripts/glossary.py check
+   ```
 
-## Docs
+   Every new config field also needs a line (with its default) in `src/downcroc/docs/part-iii/38-config.md`.
+5. Keep files focused and readable. If a file grows past about 400 lines, split it by responsibility rather than compressing the code.
 
-`plan/` is the design; update it when behavior changes. Two checks must stay green:
+Two project-specific gotchas:
 
-```sh
-uv run python scripts/docs_map.py check
-uv run python scripts/glossary.py check
-```
+- **Schema changes** are generated, never hand-written. Use the Alembic CLI, review the generated file, remove unrelated noise, and verify it upgrades a fresh database:
 
-Every config field must be documented in `src/downcroc/docs/part-iii/38-config.md` with its default. The docs map enforces this.
+  ```sh
+  DOWNROC_DB_URL=sqlite:////tmp/downcroc-alembic.db uv run alembic upgrade head
+  DOWNROC_DB_URL=sqlite:////tmp/downcroc-alembic.db \
+    uv run alembic revision --autogenerate -m "describe the change"
+  ```
 
-## Commits and releases
+- **Web bundle:** `web/dist` is build output and gitignored. Build it with `pnpm install` and `pnpm build` inside `web/` when you need it, but never commit `dist`.
 
-One commit per ticket, after live checks: `type(scope): lowercase summary`, under 72 characters, no body, footers, or emoji. Leave the code better than you found it.
+A note on boundaries reviewers will check: credentials must never appear in logs, events, API responses, or error messages, and diagnostics go through the structured logger (`EventLogger`), not `print`. If you are unsure where a piece of code belongs, open an issue and ask; that is cheaper than refactoring after review.
 
-Do not bump the version in a feature change. Releases are maintainer-driven: `scripts/bump_version.py` (for example `--bump minor`), a real note at `release-notes/vX.Y.Z.md`, summaries in `CHANGELOG.md` and the docs release-notes index, then tag `vX.Y.Z`.
+## Commit messages
 
-## Reporting bugs and security issues
+Write commit subjects as `type(scope): lowercase summary`, under 72 characters: for example `fix(dispatch): keep the sticky smtp seat while its owner is idle`. One commit per logical change is ideal. Maintainers may ask you to tidy history before merging; that is normal, not a rejection.
 
-For bugs, attach the relevant log lines (`uv run downcroc logs --event <prefix>. --json`) with credentials redacted, plus reproduction steps. For security issues, follow `SECURITY.md` instead of opening a public issue.
+## Opening a pull request
+
+- Describe **what** changed and **why**, in two or three sentences. Link the issue it addresses (`Fixes #123`) when there is one.
+- Make sure the checks above pass locally, including the test file for your area.
+- Expect feedback. A maintainer will review, may request changes, and may suggest a smaller scope. None of that means the contribution is unwelcome; it usually means the change is worth landing carefully.
+
+## Reporting bugs
+
+A useful bug report includes:
+
+- your `downcroc --version` output and platform (Linux or Windows),
+- the exact commands you ran,
+- what you expected to happen and what happened instead,
+- relevant log lines (`uv run downcroc logs --event <prefix>. --json`), with any credentials or addresses you do not want public removed.
+
+Logs are how most bugs get found in this project, so the more specific the excerpt, the faster the fix.
+
+## Security issues
+
+Please do not open a public issue for vulnerabilities. Follow [SECURITY.md](SECURITY.md) instead.
+
+## License
+
+Downcroc is licensed under the Do What The Fuck You Want To Public License (WTFPL), version 2. By contributing, you agree that your contribution is licensed under the same terms. See [LICENSE](LICENSE) for the full text.
