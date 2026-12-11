@@ -172,13 +172,15 @@ See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ```mermaid
 flowchart TD
-    A[Campaign file / CSV / CLI input] --> B[Parse, validate, snapshot, route]
+    A[Input: campaign file, CSV, or CLI] --> B[Validate, snapshot, route]
     B --> C[Jobs]
-    C --> D[Dispatcher\nwindow · quota · holds · lease · transport · attempts · reconcile]
-    D --> E[(Local SQLite)]
+    C --> D[Dispatcher]
+    D --> E[(SQLite)]
     D --> F[Content store]
-    D --> G[Structured JSONL logs]
+    D --> G[JSONL logs]
 ```
+
+The dispatcher handles sending windows, quota, holds, leases, transport selection, attempts, and reconciliation. It writes job state to SQLite, message bodies to the content store, and structured events to the JSONL log.
 
 The CLI and browser communicate with the daemon over loopback HTTP. The daemon owns all state and orchestrates sending, inbound processing, and follow-up planning. IMAP watcher threads never touch SQLite directly; they hand work to the ingester.
 
