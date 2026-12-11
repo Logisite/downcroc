@@ -1,15 +1,19 @@
 # downcroc
 
 Always-on local mail daemon. Python 3.14, uv, FastAPI, SQLite, imap-tools.
-The daemon and HTTP API exist; there is no TUI client in this repo yet.
+The daemon, HTTP API, CLI, terminal docs browser, and browser client exist;
+a full mail TUI does not yet.
+
+This file is for AI agents and maintainers. Humans contributing should start
+at `CONTRIBUTING.md`.
 
 ## Platform scope
 
 **macOS is out of scope for release 1: no CI leg, no artifact, no installer, and no support
 commitment. Never spend time removing macOS code paths that already exist. The darwin
 fallbacks in `runtime/paths.py` and `runtime/service/units.py` stay untouched; do not delete
-them, and do not refactor around them. Plan and ticket text says Linux and Windows; the code
-keeps working wherever it already works.**
+them, and do not refactor around them. Support targets are Linux and Windows;
+the code keeps working wherever it already works.**
 
 ## Tooling
 
@@ -40,6 +44,10 @@ Unexpected failures must log the event, ids, error class, detail, and traceback.
 
 - Run `uv lock --check` and `uv run python -m compileall -q src` as
   fast integrity checks.
+- If `uv run` reports no interpreter for Python 3.14, either install it
+  (`uv python install 3.14`) or point uv at an installed newer interpreter
+  (`UV_PYTHON=python3.15 uv run ...`). Do not work around this by calling
+  virtualenv binaries directly.
 
 ## Vertical slices
 
@@ -50,8 +58,10 @@ over spreading one feature's logic across many files or attempting a complete
 refactor.**
 
 **As time goes on, move useful horizontal primitives into their respective
-vertical slices. The goal is a solid repository architecture by version 1.5,
-without a disruptive refactor.**
+vertical slices, without a disruptive refactor. The 1.5 milestone landed the
+`jobs/`, `messages/`, and config `sections/` packages. Known remaining large
+files live in `cli/docs/`, `cli/design/`, and the flat `core/` capacity/holds
+modules; split those by responsibility when you touch them.**
 
 **Vertical does not mean duplicating primitives. If two slices need the same
 behavior, extract one shared primitive in its layer and reuse it. Every change
@@ -133,20 +143,24 @@ uv run downcroc serve
 
 - `src/downcroc` is the package. The CLI entry point is
   `downcroc.cli.main:main`.
-- `core/bootstrap.py` is the composition root. Wire services there, not in
+- `core/bootstrap/` is the composition root. Wire services there, not in
   routes or feature modules.
 - `api/app.py` owns the lifespan: build services, start the event bus, then stop
   inbound workers, lock the vault, and close the bus on shutdown.
 - `runtime/service/lifecycle.py` owns the single-instance lock, `service.json`,
   start, stop, and signal handling.
 - The daemon owns all state. The API is loopback-only and requires the per-run
-  bearer token from `daemon.token`; only `/api/health` and the OAuth callback are
-  public. Never bind or expose it beyond loopback.
+  bearer token from `daemon.token`; only `/api/health`, the OAuth callback, and
+  the static web bundle routes are public, and the browser handoff endpoint
+  that mints sessions requires the bearer token. Never bind or expose it beyond
+  loopback.
 - `api/auth.py` owns bearer auth and Host/Origin validation, and `cli/client.py`
   attaches the token. Credentials must never reach logs, events, API responses,
   error messages, or backup bundles.
-- `plan/` is the design. `.scratch/downcroc/issues` holds the current tickets and
-  is git-ignored. Code wins when they drift; update `plan/` when behavior changes.
+- `plan/` (maintainer-local, untracked) is the design, and
+  `.scratch/downcroc/issues` (maintainer-local, git-ignored) holds current
+  tickets. Neither exists in a fresh clone. Code wins when they drift; update
+  `plan/` when behavior changes.
 - Schema changes need a new Alembic revision under
   `src/downcroc/store/db/migrations/versions`. The
   daemon runs `upgrade head` at startup. `alembic.ini`'s URL is a development
@@ -157,13 +171,22 @@ uv run downcroc serve
   User overrides go in the config directory; a new declaration should not need a
   code change.
 - Credentials must never reach logs, events, API responses, or error messages.
+- Retention: `retention.jobs_days` prunes job bodies only (the row stays).
+  Rows are pruned by `retention.jobs_metadata_days` (default `0`, never) or
+  `retention.jobs_max`, and pruned rows are archived to `job_thread_archive`
+  first so follow-up threading survives. Mail pruning keeps reply/bounce facts
+  in `thread_signal_archive`. Explicit deletes (`batch delete`, account
+  deletion) remove archive rows too.
+- The project is licensed under WTFPL v2 (`LICENSE`, since 1.5.0). Do not add
+  Apache or MIT headers; third-party notices stay as generated.
 
 ## Terminal UI design
 
 Keep Textual as the invisible engine for the docs browser and future terminal
 apps, and go all-in on custom Rich widgets instead of raw Textual chrome.
-`cli/docs/blocks.py` is the start of our design system: the theme plus a few
-primitives (card, keybar, hero, code panel, callout). Never use a stock
+`cli/design/` is the design system (widgets and gallery);
+`cli/docs/blocks.py` holds the docs primitives (card, keybar, hero, code
+panel, callout). Never use a stock
 Textual widget without restyling it through that system. This gets the
 distinctive downcroc look in days, without betting the app on a homegrown
 compositor; a full raw-Rich rebuild is a multi-week engine project with
