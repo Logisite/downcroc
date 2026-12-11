@@ -8,6 +8,7 @@ __pycache__/
 build/
 dist/
 *.egg-info/
+nuitka-crash-report.xml
 
 # local notes and work items
 .scratch/
