@@ -1,4 +1,6 @@
-# downcroc
+<p align="center">
+  <img src="assets/downcroc-logo.png" alt="downcroc" width="440">
+</p>
 
 [![Python](https://img.shields.io/badge/python-3.14%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20Windows-2ea44f)](https://github.com/Logisite/downcroc)
@@ -7,6 +9,8 @@
 [![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue)](LICENSE)
 
 A local-first mail daemon for personalized outbound mail from your own Gmail and IMAP/SMTP accounts. Run campaigns, send threaded follow-ups, and track replies and bounces from a daemon, CLI, and browser client that all live on your machine. No hosted control plane, no account to sign up for, and no dashboard that exists mainly to show you an upgrade prompt.
+
+Most mail tools ask you to choose: rent a sender and accept their threading, quotas, and terms, or assemble scripts and hope. Downcroc keeps the sending pipeline on your own machine instead, with the quota controls, holds, and follow-up threading that hosted tools usually keep behind an enterprise tier.
 
 ## Contents
 
@@ -26,6 +30,9 @@ A local-first mail daemon for personalized outbound mail from your own Gmail and
 
 Requirements: Python 3.14 or newer, on Linux or Windows.
 
+> [!NOTE]
+> macOS is not a supported platform. Linux and Windows are the targets; the daemon will not pretend otherwise.
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.sh | sh
 downcroc init
@@ -44,17 +51,19 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.ps1 | iex
 ```
 
-By default the daemon binds to `127.0.0.1:8765` and starts with the vault locked. macOS is not a supported platform.
+By default the daemon binds to `127.0.0.1:8765` and starts with the vault locked.
 
 ## Features
 
-- **Local-first:** configuration, database, message content, logs, and credentials stay on your machine. No telemetry phone-home, no surprise terms-of-service updates at 2am.
-- **Your mailboxes:** Gmail over OAuth, or IMAP/SMTP accounts including app-password flows.
-- **Campaigns:** validate, preview, submit, approve, pause, and monitor batch sends from JSON or CSV input, with per-account quota, sending windows, jitter, and holds.
-- **Threaded follow-ups:** follow-up steps anchor to the parent message that actually reached each recipient, and stop on reply, bounce, or suppression.
-- **One API, three clients:** the CLI, the browser client (`downcroc ui`), and extensions share the daemon's loopback HTTP API. The browser signs in with a one-time link and a session cookie; the CLI uses a per-run bearer token.
-- **Visibility:** structured JSONL logs you can actually grep at 3am, `status` and `doctor` views, per-account statistics, and queue/capacity inspection with honest ETAs (no optimistic minute-away finishes for tomorrow's quota).
-- **Recovery:** encrypted credential vault, backup and restore, and a self-update path that stages the new version beside the old one and rolls back on failure.
+| Capability | What you get |
+| --- | --- |
+| Local-first | Configuration, database, message content, logs, and credentials stay on your machine. No telemetry phone-home, no surprise terms-of-service updates at 2am. |
+| Your mailboxes | Gmail over OAuth, or IMAP/SMTP accounts including app-password flows. Your domain reputation, your rules. |
+| Campaigns | Validate, preview, submit, approve, pause, and monitor batch sends from JSON or CSV input, with per-account quota, sending windows, jitter, and holds. |
+| Threaded follow-ups | Steps anchor to the parent message that actually reached each recipient, and stop on reply, bounce, or suppression. No orphan second cold emails. |
+| One API, three clients | The CLI, the browser client (`downcroc ui`), and extensions share the daemon's loopback HTTP API. The browser signs in with a one-time link and a session cookie; the CLI uses a per-run bearer token. |
+| Visibility | Structured JSONL logs you can actually grep at 3am, `status` and `doctor` views, per-account statistics, and queue/capacity inspection with honest ETAs (no optimistic minute-away finishes for tomorrow's quota). |
+| Recovery | Encrypted credential vault, backup and restore, and a self-update path that stages the new version beside the old one and rolls back on failure. |
 
 ## Installation
 
@@ -70,7 +79,8 @@ Windows (PowerShell):
 irm https://raw.githubusercontent.com/Logisite/downcroc/master/scripts/install.ps1 | iex
 ```
 
-Offline install from a release wheel:
+<details>
+<summary>Offline install from a release wheel</summary>
 
 ```sh
 scripts/install.sh --wheel downcroc-<version>-py3-none-any.whl
@@ -79,6 +89,8 @@ scripts/install.sh --wheel downcroc-<version>-py3-none-any.whl
 ```powershell
 .\scripts\install.ps1 -Wheel .\downcroc-<version>-py3-none-any.whl
 ```
+
+</details>
 
 Update and uninstall:
 
@@ -91,7 +103,7 @@ downcroc uninstall --purge   # also removes config, data, and state
 
 ## Sending a campaign
 
-Validate first. Regret is expensive, and it usually arrives in bulk.
+A campaign starts as a file you control: ready-made messages in JSON, or recipient rows in CSV that a template renders per person. Downcroc validates the input offline, shows a rendered preview, then sends under your account policies (quota, windows, spacing) once you approve. Validate first. Regret is expensive, and it usually arrives in bulk.
 
 ```sh
 downcroc batch validate campaign.json
@@ -106,7 +118,7 @@ Running `downcroc` with no arguments opens the interactive CLI.
 
 ## Follow-ups
 
-Follow-up steps can be declared inside a campaign or added later to an existing batch. They inherit the parent message's threading (`In-Reply-To` and `References` use the delivered Message-ID, including for Gmail API sends where Google rewrites the header) and stop when the recipient replies, bounces, or is suppressed.
+Follow-up steps can be declared inside a campaign or added later to an existing batch. Threading is the hard part, and Gmail makes it harder by rewriting the `Message-ID` on API sends: a follow-up that references the ID you minted points at a message nobody received, so it lands as a brand-new top-level email. Downcroc reads back the delivered Message-ID and anchors each step to it, stops the moment someone replies or bounces, and never sends step two to someone who already answered step one.
 
 ```sh
 downcroc batch followups declare <parent_batch_id> fu1.json --step fu1
@@ -116,6 +128,8 @@ downcroc batch followups retire <parent_batch_id> --step fu1
 ```
 
 ## Monitoring and control
+
+When something looks wrong at 3am, you want answers in seconds, not a support ticket. `status` and `doctor` summarize the daemon, the vault, accounts, holds, and capacity; `logs` tails the structured JSONL log; `stats` keeps the long-running totals.
 
 ```sh
 downcroc status
