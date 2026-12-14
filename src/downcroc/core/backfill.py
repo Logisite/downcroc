@@ -29,6 +29,7 @@ class AccountBackfill:
     status: str
     due: int
     waiting: int
+    uncertain: int
     missing: int
     unresolved: int
     next_due_at: str | None
@@ -48,6 +49,7 @@ class BackfillStatus:
     checked_at: str
     due: int
     waiting: int
+    uncertain: int
     missing: int
     unresolved: int
     next_due_at: str | None
@@ -101,6 +103,7 @@ class BackfillService:
             checked_at=utc_now(),
             due=sum(row.due for row in rows),
             waiting=sum(row.waiting for row in rows),
+            uncertain=sum(row.uncertain for row in rows),
             missing=sum(row.missing for row in rows),
             unresolved=sum(row.unresolved for row in rows),
             next_due_at=_first_stamp(row.next_due_at for row in rows),
@@ -145,6 +148,7 @@ class BackfillService:
             status=account.status.value if account is not None else "unknown",
             due=row.due,
             waiting=row.waiting,
+            uncertain=row.uncertain,
             missing=row.missing,
             unresolved=row.unresolved,
             next_due_at=row.next_due_at,

@@ -7,7 +7,7 @@ from downcroc.cli.output import json_out, record, table
 from downcroc.cli.ui import prompts
 from downcroc.cli.ui.session import Ui, build
 
-TOTAL_KEYS = ("due", "waiting", "missing", "unresolved", "open", "total")
+TOTAL_KEYS = ("due", "waiting", "uncertain", "missing", "unresolved", "open", "total")
 
 
 def _status(data: dict, ui: Ui, book: AddressBook | None) -> None:
@@ -51,6 +51,7 @@ def _detail(data: dict, ui: Ui, book: AddressBook | None) -> None:
             "address": data.get("address") or "-",
             "state": data.get("account_status") or "unknown",
             "outcome": data["outcome"],
+            "job_state": data.get("job_state") or "-",
             "message_id": data.get("message_id") or "-",
             "thread": data.get("provider_thread_id") or "-",
             "status": data.get("thread_status") or "open",

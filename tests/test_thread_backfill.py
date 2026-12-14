@@ -20,6 +20,9 @@ FAST = (
 # Delayed start: the worker cannot begin a pass until the test says so,
 # which keeps "no thread id yet" assertions free of the background race.
 HELD = FAST.replace("startup_delay_s = 0.5", "startup_delay_s = 3600")
+# Six seconds is enough to send and inject before the first pass, while a
+# zero settle window makes the found verdict land on that first pass.
+FOUND = FAST.replace("startup_delay_s = 0.5", "startup_delay_s = 6") + "settle_s = 0\n"
 ZERO_DAYS = FAST + "retry_after_days = 0\nsettle_s = 0\n"
 SLOW_START = FAST.replace("startup_delay_s = 0.5", "startup_delay_s = 3.0")
 DELAYED = "\n[backfill]\nstartup_delay_s = 3600\nrecheck_s = 3600\n"
@@ -56,6 +59,42 @@ def _resolved(stack: Stack, job_id: str) -> list[dict]:
         for item in events(stack).get("backfill.resolved", [])
         if item["job"] == job_id
     ]
+
+
+def _attempts(stack: Stack, job_id: str) -> list[dict]:
+    return stack.api.get(f"/api/jobs/{job_id}/attempts")
+
+
+def _job(stack: Stack, job_id: str) -> dict:
+    return stack.api.get(f"/api/jobs/{job_id}")
+
+
+def _reconciled(stack: Stack, job_id: str) -> list[dict]:
+    # The boot reconciler shares the event name but reports ``found``;
+    # backfill promotion reports a ``verdict``.
+    return [
+        item
+        for item in events(stack).get("job.reconciled", [])
+        if item["job"] == job_id and "verdict" in item
+    ]
+
+
+def _send_uncertain(
+    stack: Stack, gmail: FakeGmail, account: str, recipient: str
+) -> dict:
+    created = stack.api.post(
+        "/api/jobs",
+        {
+            "account_id": account,
+            "recipient": recipient,
+            "subject": "Backfill 0",
+            "text": "Body",
+        },
+    )
+    gmail.fail_send(503, {"error": {"message": "backend unavailable"}})
+    sent = stack.api.post(f"/api/jobs/{created['id']}/send")
+    assert sent["state"] == "sent_unconfirmed", sent
+    return created
 
 
 def _wait_thread(stack: Stack, job_id: str) -> None:
@@ -247,6 +286,77 @@ def test_backfill_resumes_after_daemon_restart(stack_factory) -> None:
         for created in jobs:
             row = _attempt(stack, created["id"])
             assert row["provider_thread_id"] == gmail.thread_of(created["message_id"])
+    finally:
+        gmail.stop()
+
+
+def test_uncertain_send_found_in_sent_settles_without_resend(
+    stack_factory,
+) -> None:
+    gmail = FakeGmail().start()
+    try:
+        gmail.omit_thread_ids()
+        stack, account = _gmail_stack(stack_factory, gmail, FOUND)
+        created = _send_uncertain(stack, gmail, account, "person0@example.com")
+        assert gmail.thread_of(created["message_id"]) is None
+        status = stack.api.get("/api/backfill/status")
+        assert status["uncertain"] == 1, status
+        assert status["open"] == 1, status
+        assert not _reconciled(stack, created["id"])
+        # The mail did reach Sent; only the send response was lost. Inject
+        # the accepted copy the mailbox kept, as the duplicate test does,
+        # before the delayed first pass runs.
+        raw = (
+            b"From: Gmail <gmail@local.test>\r\n"
+            b"To: person0@example.com\r\n"
+            b"Subject: Backfill 0\r\n"
+            b"Message-ID: <" + created["message_id"].encode() + b">\r\n"
+            b"\r\nBody\r\n"
+        )
+        gmail.add(raw, labels=("SENT",))
+        stack.fakes.deliver_sent("gmail@local.test", raw, 999)
+
+        until(lambda: _job(stack, created["id"])["state"] == "sent")
+        rows = _attempts(stack, created["id"])
+        assert len(rows) == 1, rows
+        assert rows[0]["outcome"] == "uncertain"
+        assert rows[0]["provider_thread_id"] is not None
+        assert (
+            rows[0]["provider_thread_id"]
+            == _resolved(stack, created["id"])[-1]["thread"]
+        )
+        verdicts = _reconciled(stack, created["id"])
+        assert [item["verdict"] for item in verdicts] == ["found"]
+    finally:
+        gmail.stop()
+
+
+def test_uncertain_send_absent_after_settle_is_resent_once(
+    stack_factory,
+) -> None:
+    gmail = FakeGmail().start()
+    try:
+        stack, account = _gmail_stack(stack_factory, gmail, ZERO_DAYS)
+        document = campaign_of(
+            1,
+            options={"approval": "auto"},
+            routing={"mode": "fixed", "account": account},
+        )
+        gmail.fail_send(503, {"error": {"message": "backend unavailable"}})
+        batch = submit(stack, document, "uncertain-absent.json")
+        first = recipient_job(batch, "person1@example.com")
+        until(lambda: _job(stack, first["id"])["state"] == "sent_unconfirmed")
+        assert gmail.thread_of(first["message_id"]) is None
+
+        # Nothing is in Sent, so the settle verdict re-queues the job, the
+        # finished batch reopens, and the dispatcher resends it once.
+        until(lambda: _job(stack, first["id"])["state"] == "sent")
+        rows = _attempts(stack, first["id"])
+        assert [row["outcome"] for row in rows] == ["uncertain", "sent"], rows
+        assert gmail.thread_of(first["message_id"]) is not None
+        verdicts = _reconciled(stack, first["id"])
+        assert [item["verdict"] for item in verdicts] == ["absent"]
+        done(stack, batch["id"])
     finally:
         gmail.stop()
 

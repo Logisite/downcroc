@@ -119,6 +119,7 @@ class ThreadBackfillWorker:
     async def _run(self) -> None:
         await self._wait(self._settings.startup_delay_s, wakeable=False)
         while not self._stop.is_set():
+            self._settle_recorded_verdicts()
             plan = self._plan()
             if plan.due == 0:
                 self._log.info(
@@ -262,6 +263,7 @@ class ThreadBackfillWorker:
         token = lane_token(account, spec, self._credentials, self._log)
         if token is None:
             return stats
+        self._settle_recorded_verdicts()
         if self._delivered_ids is not None:
             self._delivered_ids.heal_account(account, spec, token)
         self._sweep(lane, token)
@@ -272,6 +274,39 @@ class ThreadBackfillWorker:
             ):
                 break
         return stats
+
+    def _settle_recorded_verdicts(self) -> None:
+        """Promote uncertain jobs whose verdict is already on record.
+
+        A captured provider thread id proves the mail reached the mailbox,
+        and a hole already closed as missing proves it did not; neither
+        needs a search, a lane, or a token. Runs every loop turn so rows
+        predating promotion settle on the first pass after boot even when
+        the account has no due holes. Promotion is CAS-guarded, so repeat
+        calls are no-ops once the job has moved.
+        """
+        for attempt_id, account_id in self._attempts.uncertain_with_thread():
+            detail = self._attempts.detail(attempt_id)
+            if detail is not None and self._attempts.promote_found(attempt_id):
+                self._log.info(
+                    "job.reconciled",
+                    job=detail.job_id,
+                    account=account_id,
+                    attempt=attempt_id,
+                    verdict="found",
+                    medium="captured",
+                )
+        for attempt_id, account_id in self._attempts.uncertain_missing():
+            detail = self._attempts.detail(attempt_id)
+            if detail is not None and self._attempts.promote_missing(attempt_id):
+                self._log.info(
+                    "job.reconciled",
+                    job=detail.job_id,
+                    account=account_id,
+                    attempt=attempt_id,
+                    verdict="absent",
+                    medium="recorded",
+                )
 
     def _sweep(self, lane: Lane, token: str) -> None:
         """Run or reuse the per-run IMAP Sent sweep for this lane's account."""

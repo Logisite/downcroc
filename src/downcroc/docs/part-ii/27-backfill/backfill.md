@@ -32,6 +32,10 @@ progress. The columns are:
 
 - `due`: holes the next pass will check.
 - `waiting`: holes with a scheduled next check.
+- `uncertain`: open holes whose send outcome was uncertain, so the job is
+  still `sent_unconfirmed` awaiting a verdict. A find settles the job to
+  `sent`; proven absence returns it to `retry_wait` for resend. This is a
+  subset of `open`, not extra holes.
 - `missing`: holes the provider confirmed absent.
 - `unresolved`: holes downcroc could not check after repeated errors.
 - `open`: due plus waiting, the holes still in play.

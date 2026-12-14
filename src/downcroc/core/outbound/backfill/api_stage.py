@@ -140,10 +140,39 @@ class ApiStage:
                 duration_ms=duration_ms(moment),
             )
             outcome = Outcome("resolved", scope=scope)
+            self._promote_found(account, hole, medium)
         else:
             outcome = Outcome("skipped", reason="concurrent", scope=scope)
         self._checked(account, hole, outcome, turn, moment)
         return outcome
+
+    def _promote_found(self, account: Account, hole: ThreadHole, medium: str) -> None:
+        """An uncertain attempt confirmed in Sent settles its job to sent."""
+        if hole.outcome != "uncertain":
+            return
+        if self._attempts.promote_found(hole.attempt_id):
+            self._log.info(
+                "job.reconciled",
+                job=hole.job_id,
+                account=account.id,
+                attempt=hole.attempt_id,
+                verdict="found",
+                medium=medium,
+            )
+
+    def _promote_missing(self, account: Account, hole: ThreadHole) -> None:
+        """An uncertain attempt proven absent re-queues its job for resend."""
+        if hole.outcome != "uncertain":
+            return
+        if self._attempts.promote_missing(hole.attempt_id):
+            self._log.info(
+                "job.reconciled",
+                job=hole.job_id,
+                account=account.id,
+                attempt=hole.attempt_id,
+                verdict="absent",
+                medium="api",
+            )
 
     def _absent(
         self,
@@ -167,6 +196,9 @@ class ApiStage:
                     anywhere_results=evidence.anywhere_results,
                     provider_result=evidence.provider_result,
                 )
+            # Promotion is CAS-guarded and idempotent, so it is safe even
+            # when mark_missing lost to a concurrent closer.
+            self._promote_missing(account, hole)
             outcome = Outcome("missing", reason="absent_after_full_search", scope=scope)
             self._checked(account, hole, outcome, evidence, started)
             return outcome

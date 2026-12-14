@@ -15,6 +15,7 @@ class AccountBackfillOut(BaseModel):
     status: str
     due: int
     waiting: int
+    uncertain: int
     missing: int
     unresolved: int
     open: int
@@ -30,6 +31,7 @@ class AccountBackfillOut(BaseModel):
             status=row.status,
             due=row.due,
             waiting=row.waiting,
+            uncertain=row.uncertain,
             missing=row.missing,
             unresolved=row.unresolved,
             open=row.open,
@@ -43,6 +45,7 @@ class BackfillStatusOut(BaseModel):
     checked_at: str
     due: int
     waiting: int
+    uncertain: int
     missing: int
     unresolved: int
     open: int
@@ -57,6 +60,7 @@ class BackfillStatusOut(BaseModel):
             checked_at=status.checked_at,
             due=status.due,
             waiting=status.waiting,
+            uncertain=status.uncertain,
             missing=status.missing,
             unresolved=status.unresolved,
             open=status.open,
@@ -79,6 +83,7 @@ class HoleOut(BaseModel):
     finished_at: str | None
     provider_message_id: str | None
     provider_thread_id: str | None
+    job_state: str | None
     thread_status: str | None
     first_miss_at: str | None
     missing_at: str | None
@@ -105,6 +110,7 @@ class HoleOut(BaseModel):
             finished_at=row.finished_at,
             provider_message_id=row.provider_message_id,
             provider_thread_id=row.provider_thread_id,
+            job_state=row.job_state,
             thread_status=row.thread_status,
             first_miss_at=row.first_miss_at,
             missing_at=row.missing_at,

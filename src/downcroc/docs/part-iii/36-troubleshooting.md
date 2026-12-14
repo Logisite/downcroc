@@ -69,8 +69,10 @@ Identify which layer is holding it:
   failed` and `job show` to inspect the error code/message and attempts, then
   retry according to the command’s behavior if appropriate.
 - **`sent_unconfirmed`:** the outcome was uncertain; it is often counted as sent
-  but is distinct from a confirmed `sent` and may need attention rather than a
-  blind retry.
+  but is distinct from a confirmed `sent`. The backfill engine reconciles it
+  against the sent mailbox: a find settles it to `sent`, proven absence
+  re-queues it for resend. If it persists, `backfill status` shows the
+  `uncertain` count and `backfill explain` shows why no verdict landed yet.
 
 ## Follow-ups did not go out
 

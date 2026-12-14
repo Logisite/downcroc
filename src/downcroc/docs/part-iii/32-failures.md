@@ -43,10 +43,16 @@ rather than silently rewriting history).
 ## Uncertain sends
 
 Some attempts cannot be fully confirmed. A job may become `sent_unconfirmed` when
-delivery was handed off but the outcome is uncertain. This is treated as a sent
-outcome in many views/counts but remains distinct from `sent` and may be subject
-to reconciliation. It is neither a clean `sent` nor a `failed` job; treat it as a
-case that needs awareness rather than automatic re-sending without understanding.
+delivery was handed off but the outcome is uncertain. It is treated as a sent
+outcome in many views/counts but remains distinct from `sent` until the thread
+backfill engine reconciles it: the engine searches the sent mailbox for the
+attempt, and a find settles the job to `sent`, while a full search that proves
+absence after the settle window re-queues the job to `retry_wait` for one
+normal dispatch (quota, spacing, and attempt limits still apply, and a finished
+batch reopens so the job can be picked). Lookup errors back off and eventually
+leave the hole unresolved, with the job still `sent_unconfirmed`; `backfill
+status` counts these as `uncertain` and `backfill explain` shows the verdict
+history. A manual retry or cancel wins over a late verdict.
 
 ## Blocked work is not always a failed job
 

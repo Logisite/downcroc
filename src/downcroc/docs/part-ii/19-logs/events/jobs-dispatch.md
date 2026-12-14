@@ -127,7 +127,7 @@ State changes from hold controls emit their own records (primary emitter: `src/d
   - `job`, `account`, `code`/reason and context as emitted.
 
 - `job.reconciled` (**info**, when emitted) — an uncertain send was reconciled against provider state (e.g. Sent folder).
-  - `job`, `account`, outcome/state as emitted.
+  - `job`, `account`, outcome/state as emitted. Backfill verdicts add `attempt`, `verdict` (`found`/`absent`), and `medium`; `found` settles the job to `sent`, `absent` returns it to `retry_wait`.
 
 - `job.deleted` (**info**, log; also published) — a job was deleted.
   - `job` and `batch`/`id` as emitted.
