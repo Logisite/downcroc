@@ -3,6 +3,12 @@
 Downcroc follows a release-note file per version under [`release-notes/`](release-notes/). This
 file is a short index. The release note is the canonical description of a release.
 
+## 1.5.2
+
+Outbound connections race addresses (Happy Eyeballs); dead IPv6 no longer starves IPv4.
+
+See [`release-notes/v1.5.2.md`](release-notes/v1.5.2.md).
+
 ## 1.5.1
 
 Fixes Gmail sends dying on stale thread IDs: scoped resolution, one threadless retry.

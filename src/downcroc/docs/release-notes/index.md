@@ -4,13 +4,19 @@ description: What changed in each release and what to do before upgrading.
 tags: [release, changelog]
 audience: user
 status: stable
-since: 1.5.1
+since: 1.5.2
 order: 0
 terminal:
-  summary: Current release is 1.5.1.
+  summary: Current release is 1.5.2.
 ---
 
 # Release notes
+
+## 1.5.2
+
+Outbound connections race addresses (Happy Eyeballs); dead IPv6 no longer starves IPv4.
+
+See the full note in `release-notes/v1.5.2.md` at the repository root.
 
 ## 1.5.1
 
