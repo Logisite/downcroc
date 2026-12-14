@@ -4,13 +4,19 @@ description: What changed in each release and what to do before upgrading.
 tags: [release, changelog]
 audience: user
 status: stable
-since: 1.5.2
+since: 1.5.3
 order: 0
 terminal:
-  summary: Current release is 1.5.2.
+  summary: Current release is 1.5.3.
 ---
 
 # Release notes
+
+## 1.5.3
+
+Uncertain sends reconcile against Sent: found settles to `sent`, proven absent resends once.
+
+See the full note in `release-notes/v1.5.3.md` at the repository root.
 
 ## 1.5.2
 
