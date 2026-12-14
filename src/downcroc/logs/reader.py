@@ -21,9 +21,7 @@ def parse_since(text: str) -> datetime | None:
 
 
 def oldest_first(path: Path) -> list[Path]:
-    rotated = [
-        p for p in path.parent.glob(f"{path.name}.*") if p.suffix[1:].isdigit()
-    ]
+    rotated = [p for p in path.parent.glob(f"{path.name}.*") if p.suffix[1:].isdigit()]
     rotated.sort(key=lambda p: int(p.suffix[1:]), reverse=True)
     if path.exists():
         rotated.append(path)
@@ -63,7 +61,20 @@ def read_logs(
     found: list[dict] = []
     for source in oldest_first(path):
         found.extend(entries(source))
-    out = [safe(entry) for entry in found if matches(entry, event=event, level=level, account=account, batch=batch, job=job, since=since, extension=extension)]
+    out = [
+        safe(entry)
+        for entry in found
+        if matches(
+            entry,
+            event=event,
+            level=level,
+            account=account,
+            batch=batch,
+            job=job,
+            since=since,
+            extension=extension,
+        )
+    ]
     return out
 
 
@@ -109,7 +120,20 @@ def safe(entry: dict) -> dict:
 
 def _secret_key(key: str) -> bool:
     folded = key.casefold()
-    return any(word in folded for word in ("password", "token", "secret", "authorization", "credential", "api_key", "cookie", "csrf", "nonce"))
+    return any(
+        word in folded
+        for word in (
+            "password",
+            "token",
+            "secret",
+            "authorization",
+            "credential",
+            "api_key",
+            "cookie",
+            "csrf",
+            "nonce",
+        )
+    )
 
 
 def _redact(value):
@@ -117,6 +141,8 @@ def _redact(value):
         return safe(value)
     if isinstance(value, list):
         return [_redact(item) for item in value]
-    if isinstance(value, str) and (value.lower().startswith("bearer ") or len(value) > 200 and " " not in value):
+    if isinstance(value, str) and (
+        value.lower().startswith("bearer ") or len(value) > 200 and " " not in value
+    ):
         return "[redacted]"
     return value

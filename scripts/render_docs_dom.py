@@ -57,7 +57,9 @@ async def main() -> int:
 
     text = console.export_text(clear=False)
     Path(args.out).write_text(text, encoding="utf-8")
-    Path(args.ansi).write_text(console.export_text(styles=True, clear=False), encoding="utf-8")
+    Path(args.ansi).write_text(
+        console.export_text(styles=True, clear=False), encoding="utf-8"
+    )
     print(f"wrote {args.out} and {args.ansi}")
     return 0
 
