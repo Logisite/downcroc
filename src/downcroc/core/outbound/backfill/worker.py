@@ -117,7 +117,7 @@ class ThreadBackfillWorker:
             self._bus.unsubscribe(subscription)
 
     async def _run(self) -> None:
-        await self._wait(self._settings.startup_delay_s)
+        await self._wait(self._settings.startup_delay_s, wakeable=False)
         while not self._stop.is_set():
             plan = self._plan()
             if plan.due == 0:
@@ -335,13 +335,12 @@ class ThreadBackfillWorker:
             return "vault_locked"
         return "no_progress"
 
-    async def _wait(self, seconds: float) -> None:
+    async def _wait(self, seconds: float, *, wakeable: bool = True) -> None:
         if seconds <= 0:
             return
-        waiters = {
-            asyncio.create_task(self._stop.wait()),
-            asyncio.create_task(self._wake.wait()),
-        }
+        waiters = {asyncio.create_task(self._stop.wait())}
+        if wakeable:
+            waiters.add(asyncio.create_task(self._wake.wait()))
         woken = False
         try:
             await asyncio.wait(
@@ -349,7 +348,7 @@ class ThreadBackfillWorker:
                 timeout=seconds,
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            woken = self._wake.is_set() and not self._stop.is_set()
+            woken = wakeable and self._wake.is_set() and not self._stop.is_set()
         finally:
             for waiter in waiters:
                 waiter.cancel()

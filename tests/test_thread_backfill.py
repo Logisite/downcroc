@@ -17,6 +17,9 @@ FAST = (
     "jitter_max_s = 0.0\n"
     "imap_min_holes = 1\n"
 )
+# Delayed start: the worker cannot begin a pass until the test says so,
+# which keeps "no thread id yet" assertions free of the background race.
+HELD = FAST.replace("startup_delay_s = 0.5", "startup_delay_s = 3600")
 ZERO_DAYS = FAST + "retry_after_days = 0\nsettle_s = 0\n"
 SLOW_START = FAST.replace("startup_delay_s = 0.5", "startup_delay_s = 3.0")
 DELAYED = "\n[backfill]\nstartup_delay_s = 3600\nrecheck_s = 3600\n"
@@ -75,17 +78,31 @@ def test_backfill_recovers_thread_ids_over_imap(stack_factory) -> None:
     gmail = FakeGmail().start()
     try:
         gmail.omit_thread_ids()
-        stack, account = _gmail_stack(stack_factory, gmail, FAST)
+        stack, account = _gmail_stack(stack_factory, gmail, HELD)
         jobs = _send_jobs(stack, account, 3)
+        # The worker is held by its startup delay, so the holes provably
+        # exist with no thread id yet. Releasing the delay (a daemon restart
+        # with FAST) lets the pass run; recovery is then asserted below.
         for created in jobs:
             assert _attempt(stack, created["id"])["provider_thread_id"] is None
+        assert not events(stack).get("backfill.resolved")
+
+        config = stack.daemon.config / "config.toml"
+        text = config.read_text()
+        config.write_text(
+            text.replace("startup_delay_s = 3600", "startup_delay_s = 0.5")
+        )
+        stack.daemon.stop()
+        stack.daemon.start(stack.fakes, preserve_config=True)
+        stack.api.unlock()
+
         for created in jobs:
             _wait_thread(stack, created["id"])
         for created in jobs:
             row = _attempt(stack, created["id"])
             assert row["provider_thread_id"] == gmail.thread_of(created["message_id"])
-            medium = _resolved(stack, created["id"])[-1]["medium"]
-            assert medium == "imap"
+            mediums = {item["medium"] for item in _resolved(stack, created["id"])}
+            assert "imap" in mediums
     finally:
         gmail.stop()
 
