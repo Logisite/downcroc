@@ -16,6 +16,9 @@ class CapacityEtaMixin:
     _batches: BatchRepo
     _jobs: JobRepo
     _runtime: RuntimeStateRepo
+    # Set by bootstrap once the dispatcher exists: account_id -> seconds
+    # left in that account's spacing (jitter) window.
+    _spacing_blocked: object = None
 
     def batch_eta(self, batch: Batch) -> dict[str, object]:
         counts = self._jobs.counts(batch.id)
@@ -128,14 +131,14 @@ class CapacityEtaMixin:
         )
         capacity = self.selection(total)
         held = active_holds(self._runtime, self._accounts, self._jobs)
+        blocked_reason = self._dispatch_blocked() if total and not held else None
+        if blocked_reason is None:
+            blocked_reason = capacity["blocked_reason"]
+        blocked = held or blocked_reason
         state = (
             "idle"
             if total == 0
-            else (
-                "paused"
-                if held
-                else ("blocked" if capacity["blocked_reason"] else "draining")
-            )
+            else ("paused" if held else ("blocked" if blocked_reason else "draining"))
         )
         return {
             "state": state,
@@ -148,12 +151,45 @@ class CapacityEtaMixin:
             "smtp_queue": capacity["smtp_queue"],
             "smtp_waiting": capacity["smtp_waiting"],
             "finish_at": (
-                {"earliest": None, "latest": None} if held else capacity["finish_at"]
+                {"earliest": None, "latest": None} if blocked else capacity["finish_at"]
             ),
-            "blocked_reason": "paused" if held else capacity["blocked_reason"],
+            "blocked_reason": "paused" if held else blocked_reason,
             "blocked_by": held[0]["level"] if held else None,
             "holds": held,
         }
+
+    def _dispatch_blocked(self) -> str | None:
+        """Why the dispatcher cannot claim anything right now, if it cannot.
+
+        Mirrors the dispatcher's candidate gates: no eligible account
+        outside its window, with quota, and outside its spacing gate
+        means pending work is stalled regardless of fleet capacity, so
+        projecting a finish would be dishonest.
+        """
+        from downcroc.core.dispatch import eligibility as dispatch_eligibility
+
+        fleet = self.fleet()
+        if not fleet.accounts:
+            return "no_binding"
+        moment = self._policy.now()
+        day = self._policy.day(moment)
+        inside: list[Account] = []
+        for account in fleet.accounts:
+            policy = self._policy.effective(account)
+            if not dispatch_eligibility.inside_window(policy, moment):
+                continue
+            available = self._quota.available(account.id, day, policy.daily_allowance)
+            if available > 0:
+                inside.append(account)
+        if not inside:
+            return "allowance"
+        spacing = self._spacing_blocked
+        if spacing is None:
+            return None
+        blocked = spacing([account.id for account in inside])
+        if blocked and len(blocked) >= len(inside):
+            return "spacing"
+        return None
 
     def _batch_state(
         self,

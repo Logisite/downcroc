@@ -207,6 +207,25 @@ class DispatchHelpers:
             reason="unsupported_risk",
         )
 
+    def spacing_blocked(self, account_ids: list[str] | None = None) -> dict[str, float]:
+        """Per-account seconds remaining in the spacing gate, if any.
+
+        Read-only snapshot for capacity reporting: an account inside its
+        jitter window cannot be dispatched until the gate expires, which
+        is exactly the state ``stats pending`` must not hide behind a
+        healthy-looking projection.
+        """
+        now = time.monotonic()
+        wanted = set(account_ids) if account_ids is not None else None
+        blocked: dict[str, float] = {}
+        for account_id, allowed_at in self._next_allowed.items():
+            if wanted is not None and account_id not in wanted:
+                continue
+            remaining = allowed_at - now
+            if remaining > 0:
+                blocked[account_id] = remaining
+        return blocked
+
     def _apply_spacing(
         self, picked: list[tuple[Job, Account]], policies: dict[str, SendPolicy]
     ) -> None:
@@ -225,16 +244,45 @@ class DispatchHelpers:
             self._next_allowed[account.id] = time.monotonic() + delay
             self._log.debug("dispatch.spacing", delay_ms=round(delay * 1000))
 
-    def _idle(self, due: int, window: int, allowance: int) -> None:
-        if due == 0:
-            reason = "nothing due"
-        elif window >= due:
-            reason = "window closed"
-        elif allowance >= due:
-            reason = "allowance spent"
-        else:
-            reason = "nothing due"
-        self._log.debug("dispatch.idle", reason=reason)
+    def _idle(
+        self,
+        due: int,
+        window: int,
+        allowance: int,
+        spacing: int = 0,
+        *,
+        auto_pool: int = 0,
+    ) -> None:
+        """Explain an empty cycle.
+
+        ``due`` counts accounts with due pinned work (or any account when
+        auto work exists). A cycle that picks nothing while work is due is
+        a stall signature — spacing windows, closed windows, spent
+        allowance, or the seat plan dropping every candidate — so it logs
+        at warning with the breakdown instead of staying silent.
+        """
+        blocked = {
+            "window": window,
+            "allowance": allowance,
+            "spacing": spacing,
+        }
+        reason = (
+            max(blocked, key=blocked.get)
+            if due and max(blocked.values())
+            else "nothing due"
+        )
+        if due == 0 and auto_pool == 0:
+            self._log.debug("dispatch.idle", reason=reason)
+            return
+        self._log.warning(
+            "dispatch.idle",
+            reason=reason,
+            due_accounts=due,
+            auto_jobs=auto_pool,
+            blocked_window=window,
+            blocked_allowance=allowance,
+            blocked_spacing=spacing,
+        )
 
     def _log_cycle(self, picked: int, sent: int, deferred: int, started: float) -> None:
         self._log.debug(

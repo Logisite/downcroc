@@ -68,6 +68,9 @@ def build(settings: Settings, paths: Paths, log: EventLogger) -> Services:
         outbound,
         eligibility,
     )
+    # Capacity is built before the dispatcher; bind the spacing snapshot
+    # now so `stats pending` can tell spacing-blocked from draining.
+    capacity._spacing_blocked = dispatcher.spacing_blocked
     support = build_support(foundation, operations.followups)
     backfill = ThreadBackfillWorker(
         foundation.settings.backfill,

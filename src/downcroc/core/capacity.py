@@ -62,6 +62,7 @@ class CapacityService(CapacityEtaMixin):
         jobs: JobRepo,
         batches: BatchRepo,
         runtime: RuntimeStateRepo,
+        spacing_blocked=None,
     ) -> None:
         self._settings = settings
         self._accounts = accounts
@@ -71,6 +72,7 @@ class CapacityService(CapacityEtaMixin):
         self._jobs = jobs
         self._batches = batches
         self._runtime = runtime
+        self._spacing_blocked = spacing_blocked
 
     # -- fleet -----------------------------------------------------------
 

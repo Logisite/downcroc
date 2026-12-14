@@ -35,7 +35,7 @@ Events around the dispatch/send cycle, job leasing and retries, and batch comple
   - `limit`: daily allowance limit.
   - `due`: number of due jobs observed.
 
-- `dispatch.idle` (**debug**) — the dispatcher is idle (e.g. held/paused).
+- `dispatch.idle` (**debug**, or **warning** when work is due but nothing was picked) — the dispatcher is idle. The warning form carries `reason` (`window`, `allowance`, `spacing`, `seat_waiting`, or `nothing due`) plus counts (`due_accounts`, `auto_jobs`, `blocked_window`, `blocked_allowance`, `blocked_spacing`) so a stalled cycle is diagnosable from logs alone.
   - `reason`: why it is idle (e.g. `paused`).
 
 - `dispatch.spacing` (**debug**) — the dispatcher applied spacing/delay between sends.

@@ -162,6 +162,7 @@ class Dispatcher(DispatchHelpers):
         due_accounts = 0
         blocked_window = 0
         blocked_allowance = 0
+        blocked_spacing = 0
         auto_pool = [
             job
             for job in self._jobs.due_auto(now)
@@ -199,6 +200,7 @@ class Dispatcher(DispatchHelpers):
                 continue
             self._allowance_logged.discard((account.id, day))
             if time.monotonic() < self._next_allowed.get(account.id, 0.0):
+                blocked_spacing += 1
                 continue
             usable = self._transports.bindings(account)
             lanes = sum(self._transports.limiter.effective_limit(b) for b in usable)
@@ -217,7 +219,13 @@ class Dispatcher(DispatchHelpers):
                 )
             )
         if not candidates:
-            self._idle(due_accounts, blocked_window, blocked_allowance)
+            self._idle(
+                due_accounts,
+                blocked_window,
+                blocked_allowance,
+                blocked_spacing,
+                auto_pool=len(auto_pool),
+            )
             self._log_cycle(0, 0, 0, started)
             return
         batch_ids = frozenset(
@@ -230,6 +238,7 @@ class Dispatcher(DispatchHelpers):
             active_batches=active_batches,
         )
         capacity = self._transports.limiter.effective_global()
+        auto_due = len(auto_pool)
         picked: list[tuple[Job, Account, frozenset]] = []
         while candidates and len(picked) < capacity:
             candidate = self._weighted(candidates)
@@ -274,6 +283,18 @@ class Dispatcher(DispatchHelpers):
         self._log_cycle(len(picked), sent, deferred, started)
         if failed:
             self._log.debug("dispatch.failed", count=failed)
+        if not picked and (due_accounts or auto_due):
+            # Candidates existed but the seat plan dropped them all (or
+            # every claim failed): work is due and nothing moved.
+            self._log.warning(
+                "dispatch.idle",
+                reason="seat_waiting",
+                due_accounts=due_accounts,
+                auto_jobs=auto_due,
+                blocked_window=blocked_window,
+                blocked_allowance=blocked_allowance,
+                blocked_spacing=blocked_spacing,
+            )
 
     async def _send(
         self,
