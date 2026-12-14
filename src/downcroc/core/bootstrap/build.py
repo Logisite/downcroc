@@ -43,6 +43,7 @@ def build(settings: Settings, paths: Paths, log: EventLogger) -> Services:
         credentials,
         foundation.log,
         settings.outbound.api_timeout_s,
+        address_family=settings.outbound.address_family,
     )
     outbound = build_outbound(foundation, transports, eligibility, delivered_ids)
     inbound.open()
@@ -77,6 +78,7 @@ def build(settings: Settings, paths: Paths, log: EventLogger) -> Services:
         foundation.bus,
         foundation.log,
         delivered_ids,
+        address_family=settings.outbound.address_family,
     )
     services = Services(
         engine=foundation.engine,

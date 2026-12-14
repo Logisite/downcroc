@@ -32,6 +32,7 @@ from downcroc.providers.token import (
 from downcroc.runtime.clock import parse_utc
 from downcroc.runtime.config.schema import ConnectSettings, InboundSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 
 
 class WatcherRunner:
@@ -47,6 +48,7 @@ class WatcherRunner:
         settings: InboundSettings,
         connect: ConnectSettings,
         initialized_at: str,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._queue = queue_
         self._guard = guard
@@ -57,6 +59,7 @@ class WatcherRunner:
         self._log = log
         self._settings = settings
         self._connect_settings = connect
+        self._address_family = address_family
         self._initialized_at = initialized_at
         self._loops = IdleLoops(queue_, log, settings)
 
@@ -235,7 +238,12 @@ class WatcherRunner:
             password = self._vault.get_secret(account.credential_key).value
         else:
             raise WatchFailure("provider_not_configured", fatal=True)
-        box = connection.connect(spec, self._connect_settings.imap_timeout_s)
+        box = connection.connect(
+            spec,
+            self._connect_settings.imap_timeout_s,
+            address_family=self._address_family,
+            log=self._log,
+        )
         try:
             connection.authenticate(
                 box,

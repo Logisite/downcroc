@@ -28,6 +28,7 @@ from downcroc.providers.token import (
 from downcroc.runtime.clock import parse_utc, utc_now
 from downcroc.runtime.config.schema import InboundSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.messages import MessageRepo
 
@@ -46,6 +47,7 @@ class SweepScheduler:
         settings: InboundSettings,
         api_timeout_s: float,
         initialized_at: str,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._queue = queue_
         self._tokens = tokens
@@ -55,6 +57,7 @@ class SweepScheduler:
         self._log = log
         self._settings = settings
         self._api_timeout_s = api_timeout_s
+        self._address_family = address_family
         self._initialized_at = initialized_at
         self._stop = threading.Event()
 
@@ -210,6 +213,7 @@ class SweepScheduler:
                 page_token=page,
                 max_results=min(100, remaining),
                 project_id=project_id(self._clients, account),
+                address_family=self._address_family,
             )
             for ref in found.messages:
                 refs.setdefault(ref.id, ref)
@@ -235,6 +239,7 @@ class SweepScheduler:
             fmt="metadata",
             metadata_headers=("Message-ID",),
             project_id=project_id(self._clients, account),
+            address_family=self._address_family,
         )
         header = normalize_message_id(metadata.message_id_header)
         if header is not None:
@@ -249,6 +254,7 @@ class SweepScheduler:
             api_timeout_s=self._api_timeout_s,
             project_id=project_id(self._clients, account),
             body_max_bytes=self._settings.body_max_bytes,
+            address_family=self._address_family,
         )
         if incoming is None:
             return False

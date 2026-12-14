@@ -113,6 +113,7 @@ class TransportChecks:
                 access_token,
                 timeout_s=self._settings.outbound.api_timeout_s,
                 project_id=project,
+                address_family=self._settings.outbound.address_family,
             )
         except AccountNeedsReauth:
             return [

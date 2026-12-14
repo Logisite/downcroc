@@ -7,6 +7,7 @@ from typing import Any
 
 from downcroc.domain.providers import ProviderSpec
 from downcroc.mail.gmail import api
+from downcroc.runtime.net import AddressFamilyMode
 
 HISTORY_PATH = "/gmail/v1/users/me/history"
 MESSAGES_PATH = "/gmail/v1/users/me/messages"
@@ -62,6 +63,7 @@ def history(
     page_token: str | None = None,
     label_id: str | None = None,
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailHistoryPage:
     _require_api(spec)
     params: dict[str, Any] = {
@@ -81,6 +83,7 @@ def history(
         params=params,
         project_id=project_id,
         history=True,
+        address_family=address_family,
     )
     payload = api._json(response, project_id)
     refs: dict[str, GmailMessageRef] = {}
@@ -114,6 +117,7 @@ def list_messages(
     label_ids: tuple[str, ...] = (),
     include_spam_trash: bool = False,
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailListPage:
     _require_api(spec)
     params: dict[str, Any] = {"q": query, "maxResults": max(1, max_results)}
@@ -131,6 +135,7 @@ def list_messages(
         timeout_s,
         params=params,
         project_id=project_id,
+        address_family=address_family,
     )
     payload = api._json(response, project_id)
     refs: list[GmailMessageRef] = []
@@ -161,6 +166,7 @@ def find_thread_id(
     *,
     timeout_s: float,
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> ThreadSearch:
     """Search Sent first, then anywhere including Spam and Trash.
 
@@ -179,6 +185,7 @@ def find_thread_id(
         max_results=50,
         label_ids=("SENT",),
         project_id=project_id,
+        address_family=address_family,
     )
     if sent.messages and any(ref.thread_id for ref in sent.messages):
         return ThreadSearch(
@@ -195,6 +202,7 @@ def find_thread_id(
         max_results=50,
         include_spam_trash=True,
         project_id=project_id,
+        address_family=address_family,
     )
     return ThreadSearch(
         scope="anywhere" if anywhere.messages else "none",
@@ -211,6 +219,7 @@ def find_sent_thread_id(
     *,
     timeout_s: float,
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailListPage:
     """Search the account's Sent folder for one RFC Message-ID.
 
@@ -227,6 +236,7 @@ def find_sent_thread_id(
         max_results=50,
         label_ids=("SENT",),
         project_id=project_id,
+        address_family=address_family,
     )
 
 
@@ -240,6 +250,7 @@ def backfill_refs(
     project_id: str | None = None,
     stop: object | None = None,
     since: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> tuple[GmailMessageRef, ...]:
     moment = _parse_since(since) or _days_ago(days)
     stamp = moment.strftime("%Y/%m/%d") if moment is not None else None
@@ -256,6 +267,7 @@ def backfill_refs(
             page_token=page,
             max_results=min(100, remaining),
             project_id=project_id,
+            address_family=address_family,
         )
         for ref in found.messages:
             refs.setdefault(ref.id, ref)
@@ -288,6 +300,7 @@ def get_message(
     fmt: str = "raw",
     metadata_headers: tuple[str, ...] = (),
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailMessage:
     _require_api(spec)
     params: dict[str, Any] = {"format": fmt}
@@ -301,6 +314,7 @@ def get_message(
         timeout_s,
         params=params,
         project_id=project_id,
+        address_family=address_family,
     )
     payload = api._json(response, project_id)
     labels = payload.get("labelIds")

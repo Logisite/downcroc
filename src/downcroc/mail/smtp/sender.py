@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from downcroc.domain.accounts import Account
 from downcroc.domain.providers import AuthKind, ProviderSpec
+from downcroc.runtime.net import AddressFamilyMode
 
 _AUTH_CODES = frozenset({530, 534, 535})
 _PERMANENT_CODES = frozenset({550, 551, 552, 553, 554})
@@ -73,10 +74,13 @@ async def send(
     message: bytes,
     *,
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
 ) -> SmtpSendResult:
     from downcroc.mail.smtp.session import SmtpSession
 
-    session = SmtpSession(spec, account, credentials, timeout_s)
+    session = SmtpSession(
+        spec, account, credentials, timeout_s, address_family=address_family
+    )
     await session.connect()
     try:
         return await session.send(recipient, message)
@@ -90,10 +94,13 @@ async def test(
     credentials: SmtpCredentials,
     *,
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
 ) -> int:
     from downcroc.mail.smtp.session import SmtpSession
 
-    session = SmtpSession(spec, account, credentials, timeout_s)
+    session = SmtpSession(
+        spec, account, credentials, timeout_s, address_family=address_family
+    )
     await session.connect()
     try:
         await session.noop()

@@ -38,6 +38,7 @@ from downcroc.providers.token import (
 from downcroc.runtime.clock import utc_now
 from downcroc.runtime.config.schema import InboundSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.repositories.messages import MessageRepo
 
 LABELS = ("INBOX",)
@@ -57,6 +58,7 @@ class GmailWatcher:
         settings: InboundSettings,
         api_timeout_s: float,
         initialized_at: str,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._queue = queue_
         self._guard = guard
@@ -66,6 +68,7 @@ class GmailWatcher:
         self._log = log
         self._settings = settings
         self._api_timeout_s = api_timeout_s
+        self._address_family = address_family
         self._initialized_at = initialized_at
 
     def run(self, handle: WatcherHandle) -> None:
@@ -184,6 +187,7 @@ class GmailWatcher:
                     page_token=page,
                     label_id=label,
                     project_id=project_id(self._clients, account),
+                    address_family=self._address_family,
                 )
                 if found.history_id:
                     latest = found.history_id
@@ -230,6 +234,7 @@ class GmailWatcher:
             token,
             timeout_s=self._api_timeout_s,
             project_id=project_id(self._clients, account),
+            address_family=self._address_family,
         )
         baseline = profile.history_id
         if baseline is None:
@@ -243,6 +248,7 @@ class GmailWatcher:
             project_id=project_id(self._clients, account),
             stop=handle.stop,
             since=(self._initialized_at if self._settings.ingest_since_init else None),
+            address_family=self._address_family,
         )
         count = 0
         for ref in refs:
@@ -288,6 +294,7 @@ class GmailWatcher:
             api_timeout_s=self._api_timeout_s,
             project_id=project_id(self._clients, account),
             body_max_bytes=self._settings.body_max_bytes,
+            address_family=self._address_family,
         )
         if incoming is None:
             return False

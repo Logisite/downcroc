@@ -14,6 +14,7 @@ from downcroc.domain.providers import ProviderSpec
 from downcroc.mail.gmail import api as gmail_api
 from downcroc.mail.gmail import read
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 
 
 class Lookups:
@@ -23,9 +24,15 @@ class Lookups:
     them into outcomes.
     """
 
-    def __init__(self, log: EventLogger, project_id: str | None = None) -> None:
+    def __init__(
+        self,
+        log: EventLogger,
+        project_id: str | None = None,
+        address_family: AddressFamilyMode = "auto",
+    ) -> None:
         self._log = log
         self._project_id = project_id
+        self._address_family = address_family
 
     def search(
         self, account: Account, spec: ProviderSpec, hole: ThreadHole, token: str
@@ -38,6 +45,7 @@ class Lookups:
                     hole.message_id,
                     timeout_s=TIMEOUT_S,
                     project_id=self._project_id,
+                    address_family=self._address_family,
                 )
             except gmail_api.GmailApiFailure as error:
                 self._log.info(
@@ -69,6 +77,7 @@ class Lookups:
                     timeout_s=TIMEOUT_S,
                     fmt="minimal",
                     project_id=self._project_id,
+                    address_family=self._address_family,
                 )
             except gmail_api.GmailApiFailure as error:
                 if error.auth:

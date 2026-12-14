@@ -9,6 +9,7 @@ from downcroc.domain.messages import IncomingMessage
 from downcroc.domain.providers import ProviderSpec
 from downcroc.mail.gmail.parse import parse_raw
 from downcroc.mail.gmail.read import get_message
+from downcroc.runtime.net import AddressFamilyMode
 
 
 def fetch_incoming(
@@ -19,6 +20,7 @@ def fetch_incoming(
     api_timeout_s: float,
     project_id: str | None,
     body_max_bytes: int,
+    address_family: AddressFamilyMode = "auto",
 ) -> IncomingMessage | None:
     message = get_message(
         spec,
@@ -27,6 +29,7 @@ def fetch_incoming(
         timeout_s=api_timeout_s,
         fmt="raw",
         project_id=project_id,
+        address_family=address_family,
     )
     if message.raw is None:
         return None

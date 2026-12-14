@@ -30,6 +30,7 @@ def build_accounts(
         foundation.stats,
         transports,
         foundation.clients,
+        address_family=foundation.settings.outbound.address_family,
     )
     maintenance = VaultMaintenance(
         foundation.vault,

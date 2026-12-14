@@ -59,6 +59,9 @@ def test_schema_lists_every_field(stack: Stack) -> None:
     assert backoff["range"]["maxItems"] == 16
     port = fields["daemon.port"]
     assert port["restart_required"] is True
+    family = fields["outbound.address_family"]
+    assert family["default"] == "auto"
+    assert family["values"] == ["auto", "ipv4", "ipv6"]
 
 
 def test_patching_jitter_applies_to_the_next_send(stack_factory) -> None:

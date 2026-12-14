@@ -20,6 +20,7 @@ from downcroc.mail.smtp.sender import (
 )
 from downcroc.runtime.config.schema import OutboundSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode, connect_tcp, log_connected
 
 
 class SmtpSession:
@@ -29,11 +30,16 @@ class SmtpSession:
         account: Account,
         credentials: SmtpCredentials,
         timeout_s: float,
+        address_family: AddressFamilyMode = "auto",
+        log: EventLogger | None = None,
     ) -> None:
         self._spec = spec
         self._account = account
         self._credentials = credentials
         self._timeout_s = timeout_s
+        self._address_family = address_family
+        self._log = log
+        self._endpoint: tuple[str, str, int] | None = None
         self._client: SMTP | None = None
         self._fingerprint = (
             credentials.address,
@@ -48,6 +54,11 @@ class SmtpSession:
         return self._fingerprint
 
     @property
+    def endpoint(self) -> tuple[str, str, int] | None:
+        """(family, address, duration_ms) of the winning connect, if any."""
+        return self._endpoint
+
+    @property
     def open(self) -> bool:
         return self._client is not None
 
@@ -59,12 +70,36 @@ class SmtpSession:
                 "the provider has no smtp host",
                 transient=False,
             )
+        # aiosmtplib has no Happy Eyeballs option, so race the TCP connect
+        # ourselves (runtime.net) and hand it the connected socket. Hostname
+        # stays for TLS/SNI and the greeting; port is omitted because aiosmtplib
+        # rejects port+sock together.
+        try:
+            connected = await asyncio.to_thread(
+                connect_tcp,
+                spec.smtp_host,
+                spec.smtp_port,
+                timeout_s=self._timeout_s,
+                address_family=self._address_family,
+            )
+        except (OSError, TimeoutError) as error:
+            raise SmtpFailure(
+                "smtp_network",
+                str(error) or error.__class__.__name__,
+                transient=True,
+            ) from error
+        log_connected(self._log, "smtp", connected, spec.smtp_host)
+        self._endpoint = (
+            connected.family_name,
+            connected.address,
+            connected.duration_ms,
+        )
         client = SMTP(
             hostname=spec.smtp_host,
-            port=spec.smtp_port,
             timeout=self._timeout_s,
             use_tls=spec.smtp_tls is TlsMode.SSL,
             start_tls=spec.smtp_tls is TlsMode.STARTTLS,
+            sock=connected.sock,
         )
         started = time.monotonic()
         try:
@@ -339,12 +374,23 @@ class SmtpSessionPool:
         credentials: SmtpCredentials,
         timeout_s: float,
     ) -> SmtpSession:
-        session = SmtpSession(spec, account, credentials, timeout_s)
+        session = SmtpSession(
+            spec,
+            account,
+            credentials,
+            timeout_s,
+            address_family=self._settings.address_family,
+            log=self._log,
+        )
         await session.connect()
+        family, address, duration_ms = session.endpoint or (None, None, None)
         self._log.info(
             "smtp.session_open",
             account=account.id,
             host=spec.smtp_host,
+            family=family,
+            address=address,
+            duration_ms=duration_ms,
         )
         return session
 
@@ -357,7 +403,14 @@ class SmtpSessionPool:
         message: bytes,
         timeout_s: float,
     ) -> SmtpSendResult:
-        session = SmtpSession(spec, account, credentials, timeout_s)
+        session = SmtpSession(
+            spec,
+            account,
+            credentials,
+            timeout_s,
+            address_family=self._settings.address_family,
+            log=self._log,
+        )
         await session.connect()
         try:
             return await session.send(recipient, message)

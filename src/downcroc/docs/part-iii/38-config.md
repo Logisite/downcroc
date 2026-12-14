@@ -154,6 +154,7 @@ Inbound watcher and ingest settings.
 
 Outbound send and reconciliation settings.
 
+- `outbound.address_family` (default `auto`, `auto|ipv4|ipv6`): Address family for outbound connections (SMTP, Gmail API, IMAP, OAuth). `auto` races resolved addresses (Happy Eyeballs): the first starts immediately, the next after ~250 ms, first success wins, so a dead IPv6 path no longer starves IPv4. `ipv4`/`ipv6` restrict to one family for deterministic setups.
 - `outbound.smtp_timeout_s` (default `30.0`, >0, ≤300): Seconds to wait for SMTP network calls.
 - `outbound.api_timeout_s` (default `60.0`, >0, ≤300): Seconds to wait for Gmail API requests.
 - `outbound.lease_seconds` (default `120`, 10–3600): Seconds a job lease is held while sending.

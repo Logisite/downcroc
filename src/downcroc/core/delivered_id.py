@@ -12,6 +12,7 @@ from downcroc.domain.providers import ProviderSpec
 from downcroc.mail.gmail import read
 from downcroc.providers.registry import ProviderRegistry
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.jobs import JobRepo
 from downcroc.store.repositories.send_attempts import SendAttemptRepo
@@ -48,6 +49,7 @@ class DeliveredIdResolver:
         credentials: CredentialResolver,
         log: EventLogger,
         timeout_s: float,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._jobs = jobs
         self._attempts = attempts
@@ -57,6 +59,7 @@ class DeliveredIdResolver:
         self._credentials = credentials
         self._log = log
         self._timeout_s = timeout_s
+        self._address_family = address_family
 
     def recover(self, job: Job) -> str | None:
         """Recover and cache the delivered id for one job, or None on failure."""
@@ -217,6 +220,7 @@ class DeliveredIdResolver:
                 fmt="metadata",
                 metadata_headers=("Message-ID",),
                 project_id=project_id(self._clients, account),
+                address_family=self._address_family,
             )
         except Exception as error:  # noqa: BLE001 - recovery never blocks sending
             return _Read(None, error.__class__.__name__)
@@ -236,6 +240,7 @@ class DeliveredIdResolver:
                 minted,
                 timeout_s=self._timeout_s,
                 project_id=project_id(self._clients, account),
+                address_family=self._address_family,
             )
             if not found.page.messages:
                 return _Read(None, "not_found")
@@ -247,6 +252,7 @@ class DeliveredIdResolver:
                 fmt="metadata",
                 metadata_headers=("Message-ID",),
                 project_id=project_id(self._clients, account),
+                address_family=self._address_family,
             )
         except Exception as error:  # noqa: BLE001 - recovery never blocks sending
             return _Read(None, error.__class__.__name__)

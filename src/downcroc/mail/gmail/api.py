@@ -14,11 +14,13 @@ import httpx
 from downcroc.domain.accounts import Account
 from downcroc.domain.providers import ProviderSpec
 from downcroc.runtime.clock import parse_utc, utc_now
+from downcroc.runtime.net import AddressFamilyMode, racing_http_client
 
 SEND_PATH = "/gmail/v1/users/me/messages/send"
 PROFILE_PATH = "/gmail/v1/users/me/profile"
 _CLIENT_LOCK = threading.Lock()
 _CLIENT: httpx.Client | None = None
+_CLIENT_FAMILY: AddressFamilyMode | None = None
 RATE_REASONS = frozenset(
     {
         "rateLimitExceeded",
@@ -83,6 +85,7 @@ def send(
     timeout_s: float,
     project_id: str | None = None,
     thread_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailSendResult:
     if not spec.api_configured:
         raise GmailApiFailure(
@@ -106,6 +109,7 @@ def send(
         timeout_s,
         json=body,
         project_id=project_id,
+        address_family=address_family,
     )
     accepted_ms = round((time.monotonic() - started) * 1000)
     payload = _safe_json(response)
@@ -130,6 +134,7 @@ def profile(
     *,
     timeout_s: float,
     project_id: str | None = None,
+    address_family: AddressFamilyMode = "auto",
 ) -> GmailProfile:
     if not spec.api_configured:
         raise GmailApiFailure(
@@ -143,6 +148,7 @@ def profile(
         access_token,
         timeout_s,
         project_id=project_id,
+        address_family=address_family,
     )
     payload = _json(response, project_id)
     address = payload.get("emailAddress")
@@ -171,13 +177,14 @@ def _request(
     params: dict[str, Any] | None = None,
     project_id: str | None = None,
     history: bool = False,
+    address_family: AddressFamilyMode = "auto",
 ) -> httpx.Response:
     url = f"{spec.api_base_url.rstrip('/')}{path}"
     headers = {"Authorization": f"Bearer {access_token}"}
     if json is not None:
         headers["Content-Type"] = "application/json"
     try:
-        response = _client().request(
+        response = _client(address_family).request(
             method,
             url,
             headers=headers,
@@ -205,24 +212,34 @@ def _request(
     return response
 
 
-def _client() -> httpx.Client:
-    """One pooled client, honouring proxy environment variables."""
-    global _CLIENT
+def _client(address_family: AddressFamilyMode = "auto") -> httpx.Client:
+    """One pooled racing client per address-family policy.
+
+    The family is baked into the connection pool's network backend, so
+    changing policy rebuilds the pooled client instead of silently
+    reusing one connected under the old policy.
+    """
+    global _CLIENT, _CLIENT_FAMILY
     with _CLIENT_LOCK:
-        if _CLIENT is None or _CLIENT.is_closed:
-            _CLIENT = httpx.Client(
+        if _CLIENT is None or _CLIENT.is_closed or _CLIENT_FAMILY != address_family:
+            if _CLIENT is not None and not _CLIENT.is_closed:
+                _CLIENT.close()
+            _CLIENT = racing_http_client(
+                address_family,
                 trust_env=True,
                 follow_redirects=False,
                 limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
             )
+            _CLIENT_FAMILY = address_family
         return _CLIENT
 
 
 def close() -> None:
     """Close the shared client on daemon shutdown."""
-    global _CLIENT
+    global _CLIENT, _CLIENT_FAMILY
     with _CLIENT_LOCK:
         client, _CLIENT = _CLIENT, None
+        _CLIENT_FAMILY = None
     if client is not None and not client.is_closed:
         client.close()
 

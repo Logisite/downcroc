@@ -1,14 +1,32 @@
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 from urllib.parse import urlencode
 
 import httpx
 
 from downcroc.domain.providers import ProviderSpec
+from downcroc.runtime.net import AddressFamilyMode, racing_http_client
 
 ERROR_CODE = re.compile(r"^[a-z0-9_]{1,64}$")
+
+_CLIENTS: dict[AddressFamilyMode, httpx.Client] = {}
+_CLIENTS_LOCK = threading.Lock()
+
+
+def _client(address_family: AddressFamilyMode) -> httpx.Client:
+    with _CLIENTS_LOCK:
+        client = _CLIENTS.get(address_family)
+        if client is None or client.is_closed:
+            client = racing_http_client(
+                address_family,
+                trust_env=True,
+                follow_redirects=False,
+            )
+            _CLIENTS[address_family] = client
+        return client
 
 
 class OAuthError(Exception):
@@ -60,6 +78,7 @@ def exchange_code(
     redirect_uri: str,
     code_verifier: str,
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
 ) -> TokenSet:
     form = {
         "grant_type": "authorization_code",
@@ -70,13 +89,14 @@ def exchange_code(
     }
     if spec.oauth_client_secret:
         form["client_secret"] = spec.oauth_client_secret
-    return _token_request(spec, form, timeout_s)
+    return _token_request(spec, form, timeout_s, address_family)
 
 
 def refresh(
     spec: ProviderSpec,
     refresh_token: str,
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
 ) -> TokenSet:
     form = {
         "grant_type": "refresh_token",
@@ -85,16 +105,17 @@ def refresh(
     }
     if spec.oauth_client_secret:
         form["client_secret"] = spec.oauth_client_secret
-    return _token_request(spec, form, timeout_s)
+    return _token_request(spec, form, timeout_s, address_family)
 
 
 def _token_request(
     spec: ProviderSpec,
     form: dict[str, str],
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
 ) -> TokenSet:
     try:
-        response = httpx.post(
+        response = _client(address_family).post(
             spec.oauth_url(spec.oauth_token_url),
             data=form,
             headers={"Accept": "application/json"},

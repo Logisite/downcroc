@@ -27,6 +27,7 @@ from downcroc.providers.token import TokenManager
 from downcroc.runtime.clock import utc_now
 from downcroc.runtime.config.schema import ConnectSettings, InboundSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.content import ContentStore
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.messages import MessageRepo
@@ -51,6 +52,7 @@ class InboundService:
         api_timeout_s: float,
         runtime: RuntimeStateRepo,
         connectivity: object | None = None,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._accounts = accounts
         self._stats = stats
@@ -78,6 +80,7 @@ class InboundService:
             settings,
             connect,
             self._initialized_at,
+            address_family=address_family,
         )
         self._gmail = GmailWatcher(
             self._queue,
@@ -89,6 +92,7 @@ class InboundService:
             settings,
             api_timeout_s,
             self._initialized_at,
+            address_family=address_family,
         )
         self._sweep = SweepScheduler(
             self._queue,
@@ -100,6 +104,7 @@ class InboundService:
             settings,
             api_timeout_s,
             self._initialized_at,
+            address_family=address_family,
         )
         self._sweep_thread: threading.Thread | None = None
         self._worker = QueueWorker(

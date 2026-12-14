@@ -22,4 +22,5 @@ def build_inbound(foundation: Foundation) -> InboundService:
         settings.outbound.api_timeout_s,
         foundation.runtime,
         foundation.connectivity_state,
+        address_family=settings.outbound.address_family,
     )

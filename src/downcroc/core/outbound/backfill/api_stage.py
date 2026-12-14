@@ -17,6 +17,7 @@ from downcroc.domain.attempts import ThreadHole
 from downcroc.domain.providers import ProviderSpec
 from downcroc.runtime.clock import parse_utc, utc_after, utc_now
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.repositories.thread_backfill import ThreadBackfillRepo
 
 
@@ -33,6 +34,7 @@ class ApiStage:
         retry_max_s: float,
         retry_after_days: int,
         project_id: str | None = None,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._attempts = attempts
         self._log = log
@@ -40,7 +42,7 @@ class ApiStage:
         self._retry_base_s = retry_base_s
         self._retry_max_s = retry_max_s
         self._retry_after_days = retry_after_days
-        self._lookups = Lookups(log, project_id)
+        self._lookups = Lookups(log, project_id, address_family)
 
     def resolve(
         self, account: Account, spec: ProviderSpec, hole: ThreadHole, token: str

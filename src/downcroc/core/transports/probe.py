@@ -75,6 +75,7 @@ class TransportProbe:
                 account,
                 credentials,
                 timeout_s=min(self._outbound.smtp_timeout_s, TEST_TIMEOUT_S),
+                address_family=self._outbound.address_family,
             )
         except sender.SmtpFailure as error:
             updated = self._transports.mark_failure(
@@ -144,6 +145,7 @@ class TransportProbe:
                 token,
                 timeout_s=self._outbound.api_timeout_s,
                 project_id=project_id,
+                address_family=self._outbound.address_family,
             )
         except AccountNeedsReauth as error:
             updated = self._transports.mark_failure(

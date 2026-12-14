@@ -276,6 +276,13 @@ class InboundSettings(BaseModel):
 class OutboundSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    address_family: Literal["auto", "ipv4", "ipv6"] = Field(
+        default="auto",
+        description=(
+            "Address family for outbound connections. auto races resolved "
+            "addresses (Happy Eyeballs); ipv4/ipv6 restrict to one family."
+        ),
+    )
     smtp_timeout_s: float = Field(
         default=30.0,
         gt=0,

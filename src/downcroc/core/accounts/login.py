@@ -106,6 +106,7 @@ class AccountLoginMixin:
             redirect_uri,
             verifier,
             self._settings.oauth_timeout_s,
+            address_family=self._address_family,
         )
         scope_count = len(tokens.scopes or spec.oauth_scopes)
         self._log.info(
@@ -165,6 +166,7 @@ class AccountLoginMixin:
                 access_token,
                 timeout_s=self._settings.oauth_timeout_s,
                 project_id=project_id,
+                address_family=self._address_family,
             )
         except gmail_api.GmailApiFailure as error:
             if error.code == "gmail_api_disabled":
@@ -222,6 +224,8 @@ class AccountLoginMixin:
                 password=password,
                 access_token=access_token,
                 timeout_s=self._settings.imap_timeout_s,
+                address_family=self._address_family,
+                log=self._log,
             )
         except imap.ImapAuthError as error:
             self._login_log(spec, account, started, "auth_failed")

@@ -30,6 +30,7 @@ from downcroc.runtime.clock import utc_now
 from downcroc.runtime.config.schema import ConnectSettings
 from downcroc.runtime.ids import new_id
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.content import ContentStore
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.attempts import AttemptRepo
@@ -53,6 +54,7 @@ class AccountsService(AccountLoginMixin):
         stats: StatsService,
         transports: TransportService,
         clients: OAuthClientService,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._accounts = accounts
         self._jobs = jobs
@@ -67,6 +69,7 @@ class AccountsService(AccountLoginMixin):
         self._stats = stats
         self._transports = transports
         self._clients = clients
+        self._address_family = address_family
         self._attempt_transports: dict[str, TransportKind] = {}
         self._flow = OAuthFlow(attempts, settings, log, self._complete_oauth)
         self._lifecycle = AccountLifecycle(

@@ -13,6 +13,7 @@ from downcroc.providers.registry import ProviderRegistry
 from downcroc.runtime.clock import parse_utc, utc_after, utc_now
 from downcroc.runtime.config.schema import ConnectSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 
 NEEDS_REAUTH = frozenset({"invalid_grant", "missing_refresh_token"})
 
@@ -40,11 +41,13 @@ class TokenManager:
         registry: ProviderRegistry,
         settings: ConnectSettings,
         log: EventLogger,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._vault = vault
         self._registry = registry
         self._settings = settings
         self._log = log
+        self._address_family = address_family
         self._guard = threading.Lock()
         self._locks: dict[str, threading.Lock] = {}
 
@@ -73,7 +76,10 @@ class TokenManager:
             started = time.monotonic()
             try:
                 tokens = oauth_client.refresh(
-                    spec, refresh.value, self._settings.oauth_timeout_s
+                    spec,
+                    refresh.value,
+                    self._settings.oauth_timeout_s,
+                    address_family=self._address_family,
                 )
             except oauth_client.OAuthError as error:
                 self._log.warning("oauth.failed", code=error.code, account=account.id)

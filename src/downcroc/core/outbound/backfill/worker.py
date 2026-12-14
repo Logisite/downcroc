@@ -19,6 +19,7 @@ from downcroc.providers.registry import ProviderRegistry
 from downcroc.runtime.clock import parse_utc, utc_now
 from downcroc.runtime.config.schema import BackfillSettings
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.thread_backfill import HoleCounts, ThreadBackfillRepo
 
@@ -43,6 +44,7 @@ class ThreadBackfillWorker:
         bus: EventBus,
         log: EventLogger,
         delivered_ids: DeliveredIdResolver | None = None,
+        address_family: AddressFamilyMode = "auto",
     ) -> None:
         self._settings = settings
         self._accounts = accounts
@@ -52,6 +54,7 @@ class ThreadBackfillWorker:
         self._bus = bus
         self._log = log
         self._delivered_ids = delivered_ids
+        self._address_family = address_family
         self._stage = ApiStage(
             attempts,
             log,
@@ -59,6 +62,7 @@ class ThreadBackfillWorker:
             retry_base_s=settings.retry_base_s,
             retry_max_s=settings.retry_max_s,
             retry_after_days=settings.retry_after_days,
+            address_family=address_family,
         )
         self._turn = PageTurn(self._stage, log, settings.max_concurrency)
         self._stop = asyncio.Event()
@@ -290,6 +294,7 @@ class ThreadBackfillWorker:
             chunk=self._settings.imap_chunk,
             pace_s=self._pace(),
             log=self._log,
+            address_family=self._address_family,
         )
         if result is not None:
             lane.sweep_threads = result.threads

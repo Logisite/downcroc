@@ -248,6 +248,7 @@ class AuthPreflight:
                 spec,
                 token,
                 timeout_s=self._settings.connect.oauth_timeout_s,
+                address_family=self._settings.outbound.address_family,
             )
         except gmail_api.GmailApiFailure as error:
             status = NEEDS_REAUTH if error.auth else UNAVAILABLE
@@ -265,6 +266,8 @@ class AuthPreflight:
                 password=credentials.password,
                 access_token=credentials.access_token,
                 timeout_s=self._settings.connect.imap_timeout_s,
+                address_family=self._settings.outbound.address_family,
+                log=self._log,
             )
         except imap.ImapAuthError:
             return AuthOutcome(
@@ -300,6 +303,7 @@ class AuthPreflight:
                 account,
                 credentials,
                 timeout_s=min(self._settings.outbound.smtp_timeout_s, 10.0),
+                address_family=self._settings.outbound.address_family,
             )
         except sender.SmtpAuthFailure:
             return AuthOutcome(

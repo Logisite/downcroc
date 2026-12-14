@@ -47,6 +47,16 @@ Other operational events: backup/restore, API/SSE, quotas, snapshots, input hand
   - `key`: the input/item key.
   - `field`: the ignored field name.
 
+## Network connects
+
+- `network.connected` (**info**) — an outbound TCP connection succeeded, naming the address that won the Happy Eyeballs race.
+  - `protocol`: `smtp`, `gmail_api`, `imap`, or `oauth`.
+  - `host`: the hostname that was resolved.
+  - `family`: `ipv4` or `ipv6`.
+  - `address`: the winning IP address.
+  - `port`: the remote port.
+  - `duration_ms`: connect duration.
+
 ## Miscellaneous diagnostics
 
 - `smtp.sessions_verified` (**info**) — SMTP session verification ran.

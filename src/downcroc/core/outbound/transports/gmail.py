@@ -77,6 +77,7 @@ class GmailDelivery:
                 timeout_s=self._settings.api_timeout_s,
                 project_id=project_id,
                 thread_id=with_thread,
+                address_family=self._settings.address_family,
             )
 
         try:

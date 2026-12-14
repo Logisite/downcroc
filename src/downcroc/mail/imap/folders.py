@@ -14,6 +14,8 @@ from downcroc.mail.imap.connection import (
     authenticate,
     connect,
 )
+from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 
 SENT_FLAG = "\\Sent"
 
@@ -49,8 +51,10 @@ def find_sent(
     password: str | None = None,
     access_token: str | None = None,
     timeout_s: float,
+    address_family: AddressFamilyMode = "auto",
+    log: EventLogger | None = None,
 ) -> bool:
-    box = connect(spec, timeout_s)
+    box = connect(spec, timeout_s, address_family=address_family, log=log)
     try:
         authenticate(
             box,

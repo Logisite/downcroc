@@ -105,6 +105,8 @@ class SentReconciler:
                     password=credentials.password,
                     access_token=credentials.access_token,
                     timeout_s=self._connect.imap_timeout_s,
+                    address_family=self._settings.address_family,
+                    log=self._log,
                 )
                 if found:
                     break

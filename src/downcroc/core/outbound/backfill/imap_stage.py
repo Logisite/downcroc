@@ -17,6 +17,7 @@ from downcroc.mail.imap.connection import (
 from downcroc.mail.imap.folders import resolve_sent_folder
 from downcroc.mail.imap.sent_scan import SweepResult, has_gmail_extensions, sweep
 from downcroc.runtime.logging.setup import EventLogger
+from downcroc.runtime.net import AddressFamilyMode
 
 TIMEOUT_S = 30.0
 
@@ -46,6 +47,7 @@ def imap_sweep(
     chunk: int,
     pace_s: float,
     log: EventLogger,
+    address_family: AddressFamilyMode = "auto",
 ) -> SweepResult | None:
     """Stage 1: read-only Sent sweep, or None when the account must use stage 2.
 
@@ -53,7 +55,7 @@ def imap_sweep(
     the Sent folder readonly with ``BODY.PEEK`` so no flag can change.
     """
 
-    box = connect(spec, timeout_s=TIMEOUT_S)
+    box = connect(spec, timeout_s=TIMEOUT_S, address_family=address_family, log=log)
     try:
         authenticate(box, account.address, access_token=token)
         if not has_gmail_extensions(box):

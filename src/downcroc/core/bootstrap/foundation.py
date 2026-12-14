@@ -92,7 +92,13 @@ def open_foundation(settings: Settings, paths: Paths, log: EventLogger) -> Found
     providers = ProviderRegistry.load(paths.config, log)
     attempts = AttemptRepo(sessions)
     attempts.expire_pending("daemon_restart")
-    tokens = TokenManager(vault, providers, settings.connect, log)
+    tokens = TokenManager(
+        vault,
+        providers,
+        settings.connect,
+        log,
+        address_family=settings.outbound.address_family,
+    )
     accounts = AccountRepo(sessions)
     policy_service = PolicyService(accounts, policy_repo, policy, bus, log)
     messages = MessageRepo(sessions)
