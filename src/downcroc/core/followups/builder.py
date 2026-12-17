@@ -20,7 +20,7 @@ from downcroc.domain.campaign import (
     RoutingPolicy,
 )
 from downcroc.domain.errors import BatchInvalid, FollowUpThreadBroken
-from downcroc.domain.jobs import Job, JobState, NewJob
+from downcroc.domain.jobs import Job, JobState, NewJob, SenderPolicy
 from downcroc.mail.mime.builder import (
     OutgoingAttachment,
     build_message,
@@ -52,6 +52,8 @@ class DerivedInput:
     ignored: tuple[IgnoredField, ...] = ()
     declaration_id: str | None = None
     kind: str = "automatic"
+    send_accounts: tuple[str, ...] | None = None
+    held_parent_ids: frozenset[str] = frozenset()
 
 
 class DerivedBuilder:
@@ -77,10 +79,7 @@ class DerivedBuilder:
         if not source.candidates:
             raise BatchInvalid("the follow-up has no eligible recipients")
         batch_id = new_id("bat")
-        state = (
-            JobState.AWAITING_APPROVAL if source.require_approval else JobState.QUEUED
-        )
-        built = self._jobs_for(source, batch_id, state)
+        built = self._jobs_for(source, batch_id)
         campaign = self._campaign(source, batch_id)
         stored = self._content.put_batch_source(
             batch_id, snapshot.campaign_bytes(campaign)
@@ -91,7 +90,14 @@ class DerivedBuilder:
             self._settings.intake.sample_count,
         )
         batch = self._batches.create(
-            self._new_batch(source, batch_id, stored.path, stored.hash, chosen)
+            self._new_batch(
+                source,
+                batch_id,
+                stored.path,
+                stored.hash,
+                chosen,
+                any_queued=any(job.state is JobState.QUEUED for job in built),
+            )
         )
         try:
             self._jobs.create_many(built)
@@ -104,11 +110,10 @@ class DerivedBuilder:
         self,
         source: DerivedInput,
         batch_id: str,
-        state: JobState,
     ) -> list[NewJob]:
         built: list[NewJob] = []
         for item in source.candidates:
-            sender = self._sender(item.parent)
+            sender, held = self._sender(item.parent, source)
             anchor_id = item.anchor.delivered_message_id or item.anchor.message_id
             if not item.references or item.references[-1] != anchor_id:
                 raise FollowUpThreadBroken(
@@ -180,13 +185,34 @@ class DerivedBuilder:
                     body_ref=stored.path,
                     message_id=message_id,
                     created_at=utc_now(),
-                    state=state,
+                    state=(JobState.AWAITING_APPROVAL if held else JobState.QUEUED),
                 )
             )
         return built
 
-    def _sender(self, parent: Job) -> ResolvedSender:
-        return self._senders.resolve(parent)
+    def _sender(self, parent: Job, source: DerivedInput) -> tuple[ResolvedSender, bool]:
+        """Sender plus whether this job starts held for approval/release."""
+        outcome = self._senders.outcome(parent)
+        if outcome.dropped:
+            # Callers filter these; defensive parity with the old resolve().
+            return self._senders.resolve(parent), True
+        held = (
+            source.require_approval
+            or parent.id in source.held_parent_ids
+            or outcome.sender is None
+        )
+        if outcome.sender is not None:
+            return outcome.sender, held
+        account = self._accounts.get(outcome.account_id or "")
+        return (
+            ResolvedSender(
+                address=account.address,
+                name=account.label,
+                account_id=account.id,
+                policy=SenderPolicy.PINNED,
+            ),
+            True,
+        )
 
     def _campaign(self, source: DerivedInput, batch_id: str) -> Campaign:
         messages = tuple(
@@ -217,7 +243,11 @@ class DerivedBuilder:
                 self._parent_options(source.parent).get("stop_on", ("reply", "bounce"))
             ),
             allow_duplicates=False,
-            approval="review" if source.require_approval else "auto",
+            approval=(
+                "review"
+                if source.require_approval or source.held_parent_ids
+                else "auto"
+            ),
         )
         return Campaign(
             schema=SCHEMA,
@@ -240,9 +270,13 @@ class DerivedBuilder:
         source_ref: str,
         source_hash: str,
         chosen: tuple[str, ...],
+        *,
+        any_queued: bool,
     ) -> NewBatch:
         options = self._parent_options(source.parent)
-        approval = "review" if source.require_approval else "auto"
+        approval = (
+            "review" if source.require_approval or source.held_parent_ids else "auto"
+        )
         assignments = {
             item.parent.recipient: item.parent.account_id for item in source.candidates
         }
@@ -290,14 +324,15 @@ class DerivedBuilder:
                     "step": source.step_key,
                     "kind": source.kind,
                     "declaration": source.declaration_id,
+                    **(
+                        {"send_accounts": list(source.send_accounts)}
+                        if source.send_accounts is not None
+                        else {}
+                    ),
                 },
                 sort_keys=True,
             ),
-            state=(
-                BatchState.AWAITING_APPROVAL
-                if source.require_approval
-                else BatchState.SENDING
-            ),
+            state=(BatchState.SENDING if any_queued else BatchState.AWAITING_APPROVAL),
             samples=chosen,
             ignored=tuple(f"{item.key}:{item.field}" for item in source.ignored),
             warnings=source.warnings,

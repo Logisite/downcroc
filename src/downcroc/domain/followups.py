@@ -36,6 +36,7 @@ class FollowUpDeclaration:
     version: int
     created_at: str
     updated_at: str
+    send_accounts: tuple[str, ...] = ()
 
     def step(self) -> FollowUpStep:
         return FollowUpStep(
@@ -46,4 +47,5 @@ class FollowUpDeclaration:
             text=self.text or "",
             html=self.html,
             require_approval=self.require_approval,
+            send_accounts=self.send_accounts,
         )

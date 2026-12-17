@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from downcroc.core.batches.source import CampaignReader
@@ -10,6 +11,11 @@ from downcroc.core.followups.log import FollowUpLog
 from downcroc.core.followups.model import Candidate, Content
 from downcroc.core.followups.payload import parse_payload_document, reply_subject
 from downcroc.core.followups.planner import Anchor, AnchorResult, Planner
+from downcroc.core.followups.sender import (
+    SenderOutcome,
+    SenderResolver,
+    resolve_account_ids,
+)
 from downcroc.core.followups.suppression import record_suppressed
 from downcroc.core.inbound import InboundService
 from downcroc.core.inputs.detector import detect, read_source
@@ -17,10 +23,11 @@ from downcroc.core.inputs.limits import IntakeLimits
 from downcroc.core.stats import StatsService
 from downcroc.domain.batches import Batch, BatchKind, BatchState
 from downcroc.domain.campaign import Campaign
-from downcroc.domain.errors import BatchInvalid, FollowUpStepUsed, FollowUpSyncFailed
+from downcroc.domain.errors import BatchInvalid, FollowUpStepUsed
 from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.runtime.paths import Paths
+from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.batches import BatchRepo
 from downcroc.store.repositories.jobs import JobRepo
 
@@ -32,7 +39,9 @@ class ImmediateRunner:
         paths: Paths,
         batches: BatchRepo,
         jobs: JobRepo,
+        accounts: AccountRepo,
         planner: Planner,
+        senders: SenderResolver,
         builder: DerivedBuilder,
         inbound: InboundService,
         stats: StatsService,
@@ -43,7 +52,9 @@ class ImmediateRunner:
         self._settings = settings
         self._batches = batches
         self._jobs = jobs
+        self._accounts = accounts
         self._planner = planner
+        self._senders = senders
         self._builder = builder
         self._inbound = inbound
         self._stats = stats
@@ -61,6 +72,7 @@ class ImmediateRunner:
         template: str | None,
         step: str,
         require_approval: bool,
+        send_accounts: tuple[str, ...] = (),
     ) -> str:
         parent = self._batches.get(parent_id)
         if parent.kind is not BatchKind.CAMPAIGN:
@@ -76,16 +88,31 @@ class ImmediateRunner:
         initial = self._planner.initial_jobs(parent.id, 10_000)
         if not initial:
             raise BatchInvalid("the campaign has no sent recipients")
+        allowed_accounts = (
+            resolve_account_ids(send_accounts, self._accounts)
+            if send_accounts
+            else None
+        )
         context = self._planner.context(initial)
         first = self._planner.immediate(declaration, initial, context, step_key=step)
         self._events.thread_breaks(parent.id, step, first.skipped)
         if not first.anchors:
             self._raise_no_recipients(first)
-        self._sync_or_fail(first.anchors)
+        outcomes = {
+            anchor.parent.id: self._senders.outcome(anchor.parent)
+            for anchor in first.anchors
+        }
+        kept = [
+            anchor for anchor in first.anchors if not outcomes[anchor.parent.id].dropped
+        ]
+        if not kept:
+            self._raise_no_recipients(first)
+        sync_failed = self._sync_accounts(kept, outcomes, allowed_accounts)
         context = self._planner.context(initial)
         anchors = self._planner.immediate(declaration, initial, context, step_key=step)
+        anchors = _without_dropped(anchors, outcomes, self._senders)
         if not anchors.anchors:
-            self._raise_no_recipients(anchors)
+            self._raise_no_recipients(first)
         campaign = self._read_payload(parent.id, path, template, step)
         candidates, gaps, extras = self._match_payload(campaign, anchors, step)
         if gaps:
@@ -104,6 +131,7 @@ class ImmediateRunner:
                 "follow-up payload messages matched no eligible recipient: "
                 + ", ".join(extras),
             )
+        held = _held_ids(candidates, outcomes, allowed_accounts, sync_failed)
         source = DerivedInput(
             parent=parent,
             step_key=step,
@@ -121,6 +149,8 @@ class ImmediateRunner:
             warnings=warnings,
             ignored=campaign.ignored,
             kind="immediate",
+            send_accounts=allowed_accounts,
+            held_parent_ids=held,
         )
         self._log.info(
             "followup.planned",
@@ -211,27 +241,37 @@ class ImmediateRunner:
         ]
         return candidates, gaps, extras
 
-    def _sync_or_fail(self, anchors: tuple[Anchor, ...]) -> None:
-        failed: list[str] = []
+    def _sync_accounts(
+        self,
+        anchors: list[Anchor],
+        outcomes: dict[str, SenderOutcome],
+        allowed_accounts: tuple[str, ...] | None,
+    ) -> set[str]:
+        """Sync listed, available accounts; failures hold instead of aborting."""
+        failed: set[str] = set()
         account_ids = {
-            item.parent.account_id
+            outcomes[item.parent.id].account_id
             for item in anchors
-            if item.parent.account_id is not None
+            if outcomes[item.parent.id].sender is not None
+            and outcomes[item.parent.id].account_id is not None
+            and (
+                allowed_accounts is None
+                or outcomes[item.parent.id].account_id in allowed_accounts
+            )
         }
         for account_id in sorted(account_ids):
             ok, reason = self._inbound.sync_wait(
-                account_id, self._settings.followups.sync_timeout_s
+                account_id,
+                self._settings.followups.sync_timeout_s,
             )
             if not ok:
-                failed.append(f"{account_id}:{reason}")
-        if failed:
-            raise FollowUpSyncFailed(
-                "inbound sync failed before creating the follow-up",
-                details=[
-                    {"code": "sync_failed", "field": "account", "key": item}
-                    for item in failed
-                ],
-            )
+                failed.add(account_id)
+                self._log.warning(
+                    "followup.sync_failed",
+                    account=account_id,
+                    reason=reason,
+                )
+        return failed
 
     def _raise_no_recipients(self, result: AnchorResult) -> None:
         details = [
@@ -254,3 +294,38 @@ class ImmediateRunner:
             if isinstance(options, dict) and options.get("step") == step:
                 return batch
         return None
+
+
+def _without_dropped(
+    anchors: AnchorResult,
+    outcomes: dict[str, SenderOutcome],
+    senders: SenderResolver,
+) -> AnchorResult:
+    kept = []
+    for anchor in anchors.anchors:
+        outcome = outcomes.get(anchor.parent.id) or senders.outcome(anchor.parent)
+        outcomes[anchor.parent.id] = outcome
+        if not outcome.dropped:
+            kept.append(anchor)
+    return replace(anchors, anchors=tuple(kept))
+
+
+def _held_ids(
+    candidates: list[Candidate],
+    outcomes: dict[str, SenderOutcome],
+    allowed_accounts: tuple[str, ...] | None,
+    sync_failed: set[str],
+) -> frozenset[str]:
+    held: set[str] = set()
+    for candidate in candidates:
+        outcome = outcomes[candidate.parent.id]
+        if (
+            outcome.held
+            or outcome.account_id in sync_failed
+            or (
+                allowed_accounts is not None
+                and outcome.account_id not in allowed_accounts
+            )
+        ):
+            held.add(candidate.parent.id)
+    return frozenset(held)

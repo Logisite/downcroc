@@ -232,23 +232,26 @@ def _submit(client, args: object, ui: Ui) -> int:
 
 def _approve(client, args: object, ui: Ui) -> int:
     batch = get(client, f"/api/batches/{args.batch_id}")
-    _confirm_batch(
-        ui,
-        args,
-        batch,
-        f"approve {batch['name']} with mode {args.mode}?",
-    )
+    account_ids = list(getattr(args, "account_ids", []) or [])
+    mode = "accounts" if account_ids else args.mode
+    if account_ids:
+        question = f"release held jobs of {batch['name']} for {', '.join(account_ids)}?"
+    else:
+        question = f"approve {batch['name']} with mode {args.mode}?"
+    _confirm_batch(ui, args, batch, question)
     updated = post(
         client,
         f"/api/batches/{args.batch_id}/approve",
-        {"mode": args.mode},
+        {"mode": mode, "account_ids": account_ids},
     )
     if ui.json_mode:
         json_out(updated)
     else:
-        record(
-            {"approved": f"{updated['id']} ({args.mode})", "state": updated["state"]}
-        )
+        record({"approved": f"{updated['id']} ({mode})", "state": updated["state"]})
+        counts = updated.get("counts") or {}
+        held = counts.get("awaiting_approval", 0)
+        if held:
+            print(f"held {held} jobs still awaiting release or approval")
     return 0
 
 
@@ -350,6 +353,7 @@ def _followup(client, args: object, ui: Ui) -> int:
             "template": args.template,
             "step": args.step,
             "require_approval": bool(args.require_approval),
+            "send_accounts": list(getattr(args, "send_accounts", []) or []),
         },
     )
     if ui.json_mode:

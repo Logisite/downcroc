@@ -11,6 +11,7 @@ from downcroc.core.inputs.field_input import (
     MAX_SUBJECT,
     is_int,
     optional_text,
+    text_list,
 )
 from downcroc.core.inputs.limits import IntakeLimits
 from downcroc.core.inputs.report import Issues
@@ -25,6 +26,7 @@ SHARED_KEYS = {
     "text",
     "html",
     "require_approval",
+    "send_accounts",
     "overrides",
 }
 _STEP = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -39,6 +41,7 @@ class SharedDeclaration:
     html: str | None
     require_approval: bool
     overrides: dict[str, FollowUpOverride]
+    send_accounts: tuple[str, ...] = ()
 
 
 def detect_kind(raw: bytes) -> DeclarationKind:
@@ -121,6 +124,7 @@ def parse_shared(
     overrides = parse_overrides(
         document.get("overrides", {}), "declaration", issues, step_key
     )
+    send_accounts = text_list(document.get("send_accounts"), "send_accounts", issues)
     issues.raise_if_any()
     return SharedDeclaration(
         after_days=after_days,
@@ -130,4 +134,5 @@ def parse_shared(
         html=html,
         require_approval=require_approval,
         overrides=overrides,
+        send_accounts=send_accounts,
     )

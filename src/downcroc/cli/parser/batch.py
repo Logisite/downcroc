@@ -126,6 +126,14 @@ def batch(commands: argparse._SubParsersAction) -> None:
         default="all",
         help="one sends a sample, all sends the rest",
     )
+    approve.add_argument(
+        "--account",
+        dest="account_ids",
+        action="append",
+        default=[],
+        metavar="ADDRESS_OR_ID",
+        help="release held jobs for this account (repeatable); overrides --mode",
+    )
     common(approve, yes=True)
 
     cancel = actions.add_parser("cancel", help="cancel a batch")
@@ -178,6 +186,15 @@ def batch(commands: argparse._SubParsersAction) -> None:
     followup.add_argument("--step", required=True)
     followup.add_argument("--template")
     followup.add_argument("--require-approval", action="store_true")
+    followup.add_argument(
+        "--send-account",
+        dest="send_accounts",
+        action="append",
+        default=[],
+        metavar="ADDRESS_OR_ID",
+        help="only send from these accounts; other accounts' jobs are held "
+        "for later release (repeatable)",
+    )
     common(followup)
 
     followups = actions.add_parser(
@@ -202,6 +219,15 @@ def batch(commands: argparse._SubParsersAction) -> None:
     declare.add_argument("--kind", choices=["shared", "payload"])
     declare.add_argument("--version", type=positive)
     declare.add_argument("--dry-run", action="store_true")
+    declare.add_argument(
+        "--send-account",
+        dest="send_accounts",
+        action="append",
+        default=[],
+        metavar="ADDRESS_OR_ID",
+        help="only send from these accounts; other accounts' jobs are held "
+        "for later release (repeatable)",
+    )
     common(declare)
     remove = followup_actions.add_parser("remove", help="remove a step before send")
     remove.add_argument("batch_id")

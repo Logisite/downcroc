@@ -31,6 +31,7 @@ def _declare(client, args: object, ui: Ui) -> int:
             "kind": getattr(args, "kind", None),
             "version": getattr(args, "version", None),
             "dry_run": bool(getattr(args, "dry_run", False)),
+            "send_accounts": list(getattr(args, "send_accounts", []) or []),
         },
     )
     return _render(report, ui, dry_run=bool(getattr(args, "dry_run", False)))
@@ -89,12 +90,25 @@ def _render(report: dict, ui: Ui, *, dry_run: bool = False) -> int:
             item["when"],
             item["counts"].get("candidates", 0),
             item["counts"].get("sent", 0),
+            item.get("held", 0) or "-",
+            ", ".join(item.get("send_accounts") or []) or "-",
             item["child_batch_id"] or "-",
         ]
         for item in report["steps"]
     ]
     table(
-        ["step", "kind", "state", "after", "when", "candidates", "sent", "child"],
+        [
+            "step",
+            "kind",
+            "state",
+            "after",
+            "when",
+            "candidates",
+            "sent",
+            "held",
+            "send-accounts",
+            "child",
+        ],
         rows,
     )
     if not rows:

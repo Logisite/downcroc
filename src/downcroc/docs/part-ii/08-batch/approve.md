@@ -13,7 +13,7 @@ When a [[batch]] is submitted for review, it waits for [[approval]] until you de
 ## Usage
 
 ```text
-downcroc batch approve <batch_id> [--mode {one,all}] [--yes]
+downcroc batch approve <batch_id> [--mode {one,all}] [--account ADDRESS_OR_ID] [--yes]
 downcroc batch cancel <batch_id> [--yes]
 ```
 
@@ -30,6 +30,12 @@ downcroc batch approve <batch_id> [--mode {one,all}] [--yes]
 - Approves the specified batch with the chosen mode:
   - `one` sends a sample.
   - `all` sends the rest/all messages (as applicable to the batch’s approval flow).
+    On an account-gated follow-up batch, `all` releases only the accounts in
+    the step's `send_accounts` list that can send right now.
+  - `--account ADDRESS_OR_ID` (repeatable) releases the held jobs of the
+    named accounts only, including on a batch that is already partially
+    sent. The account must be able to send now; otherwise the release is
+    refused with the reason. Released accounts join the step's list.
 - Before approving, downcroc shows/identifies the batch and asks for confirmation (including the batch name and mode) unless `--yes` is given or confirmation is satisfied per `--no-input` rules.
 - The batch must be in a state that can be approved; the resulting state is reported after approval.
 

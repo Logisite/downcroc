@@ -233,6 +233,37 @@ class JobStateRepo:
                 changed += 1
             return changed
 
+    def transition_batch_account(
+        self,
+        batch_id: str,
+        account_id: str,
+        *,
+        from_state: JobState,
+        to_state: JobState,
+    ) -> int:
+        """Move one account's jobs in a batch; returns how many moved."""
+        with self._sessions.begin() as session:
+            rows = session.scalars(
+                select(JobRow).where(
+                    JobRow.batch_id == batch_id,
+                    JobRow.account_id == account_id,
+                    JobRow.state == from_state.value,
+                )
+            )
+            changed = 0
+            for row in rows:
+                row.state = to_state.value
+                row.updated_at = utc_now()
+                if to_state in (
+                    JobState.SENT,
+                    JobState.SENT_UNCONFIRMED,
+                    JobState.FAILED,
+                    JobState.CANCELLED,
+                ):
+                    _clear_hold(row)
+                changed += 1
+            return changed
+
     def list_sending(self) -> list[Job]:
         with self._sessions() as session:
             rows = session.scalars(

@@ -18,8 +18,6 @@ from downcroc.domain.batches import Batch, BatchKind, BatchState
 from downcroc.domain.campaign import SCHEMA
 from downcroc.domain.errors import (
     DomainError,
-    FollowUpSenderUnavailable,
-    FollowUpSenderUnresolved,
 )
 from downcroc.domain.followups import FollowUpDeclaration
 from downcroc.runtime.config.schema import Settings
@@ -169,20 +167,32 @@ class PlanningRunner:
         if not evaluation.candidates:
             self._events.planned_once(parent, evaluation)
             return context
-        try:
-            for candidate in evaluation.candidates:
-                self._senders.resolve(candidate.parent)
-        except (FollowUpSenderUnavailable, FollowUpSenderUnresolved) as error:
-            self._events.rejected(parent.id, step_key, error.code, error.message)
-            return context
+        send_accounts = (
+            self._senders.filter_accounts(planned.step.send_accounts)
+            if planned.step.send_accounts
+            else None
+        )
         allowed = []
+        held: set[str] = set()
         for candidate in evaluation.candidates:
-            account_id = candidate.parent.account_id
+            outcome = self._senders.outcome(candidate.parent)
+            if outcome.dropped:
+                continue
+            if outcome.held or (
+                send_accounts is not None and outcome.account_id not in send_accounts
+            ):
+                held.add(candidate.parent.id)
+                allowed.append(candidate)
+                continue
+            account_id = outcome.account_id
             if account_id not in sync_cache:
                 sync_cache[account_id] = self._sync_account(
                     parent, step_key, account_id
                 )
             if sync_cache[account_id]:
+                allowed.append(candidate)
+            else:
+                held.add(candidate.parent.id)
                 allowed.append(candidate)
         if not allowed:
             self._events.planned_once(parent, evaluation)
@@ -205,6 +215,8 @@ class PlanningRunner:
             },
             declaration_id=declaration.id if declaration else None,
             kind=declaration.kind.value if declaration else "automatic",
+            send_accounts=send_accounts,
+            held_parent_ids=frozenset(held),
         )
         batch = self._builder.create(source)
         self._stats.touch_batch(batch.id)
@@ -215,6 +227,7 @@ class PlanningRunner:
             source_batch=parent.id,
             step=step_key,
             jobs=len(allowed),
+            held=len(held),
             kind=source.kind,
         )
         self._bus.publish(

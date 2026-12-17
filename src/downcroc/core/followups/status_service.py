@@ -20,6 +20,7 @@ from downcroc.domain.followups import (
     FollowUpDeclaration,
 )
 from downcroc.domain.jobs import Job
+from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.batches import BatchRepo
 from downcroc.store.repositories.followup_declarations import (
     FollowUpDeclarationRepo,
@@ -35,6 +36,7 @@ class StatusService:
         declarations: FollowUpDeclarationRepo,
         snapshots: catalog.SnapshotCache,
         planner: Planner,
+        accounts: AccountRepo | None = None,
         payload_loader: Callable[[FollowUpDeclaration], object] | None = None,
     ) -> None:
         self._batches = batches
@@ -42,6 +44,7 @@ class StatusService:
         self._declarations = declarations
         self._snapshots = snapshots
         self._planner = planner
+        self._accounts = accounts
         self._payload_loader = payload_loader
         self.deferred: set[tuple[str, str]] = set()
 
@@ -200,7 +203,29 @@ class StatusService:
             counts=counts,
             detail=detail,
             next_due_at=evaluation.next_due_at if evaluation else None,
+            send_accounts=self._send_account_labels(planned, declaration, child),
+            held=counts.get("awaiting", 0),
         )
+
+    def _send_account_labels(
+        self,
+        planned: PlannedStep,
+        declaration: FollowUpDeclaration | None,
+        child: Batch | None,
+    ) -> tuple[str, ...]:
+        ids: tuple[str, ...] = ()
+        if child is not None:
+            raw = _options(child).get("send_accounts")
+            if isinstance(raw, list):
+                ids = tuple(str(item) for item in raw if isinstance(item, str))
+        if not ids and declaration is not None:
+            ids = declaration.send_accounts
+        if not ids:
+            ids = planned.step.send_accounts
+        if not ids or self._accounts is None:
+            return tuple(ids)
+        by_id = {account.id: account.address for account in self._accounts.list()}
+        return tuple(by_id.get(account_id, account_id) for account_id in ids)
 
     def _children(self, parent_id: str) -> list[Batch]:
         if hasattr(self._batches, "list_children"):

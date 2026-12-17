@@ -65,12 +65,13 @@ class FollowUpService:
         )
         self._events = FollowUpLog(log)
         self._status = StatusService(
-            batches, jobs, declarations, self._snapshots, self._planner
+            batches, jobs, declarations, self._snapshots, self._planner, accounts
         )
         self._declarations = DeclarationService(
             settings,
             batches,
             jobs,
+            accounts,
             declarations,
             content,
             self._snapshots,
@@ -101,7 +102,9 @@ class FollowUpService:
             paths,
             batches,
             jobs,
+            accounts,
             self._planner,
+            self._senders,
             self._builder,
             inbound,
             stats,
@@ -133,6 +136,7 @@ class FollowUpService:
         kind: str | None,
         version: int | None,
         dry_run: bool,
+        send_accounts: tuple[str, ...] = (),
     ) -> StatusReport:
         with self._lock:
             try:
@@ -143,6 +147,7 @@ class FollowUpService:
                     kind=kind,
                     version=version,
                     dry_run=dry_run,
+                    send_accounts=send_accounts,
                 )
             except DomainError as error:
                 self._events.rejected(parent_id, step, error.code, error.message)
@@ -199,6 +204,7 @@ class FollowUpService:
         template: str | None,
         step: str,
         require_approval: bool,
+        send_accounts: tuple[str, ...] = (),
     ) -> str:
         with self._lock:
             try:
@@ -208,6 +214,7 @@ class FollowUpService:
                     template=template,
                     step=step,
                     require_approval=require_approval,
+                    send_accounts=send_accounts,
                 )
             except DomainError as error:
                 self._events.rejected(parent_id, step, error.code, error.message)

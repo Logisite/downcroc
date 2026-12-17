@@ -52,6 +52,7 @@ def declare_followup(
         kind=body.kind,
         version=body.version,
         dry_run=body.dry_run,
+        send_accounts=tuple(body.send_accounts),
     )
     return FollowUpStatusOut.of(
         report, envelope=ActionBuilder(services).followup(report)

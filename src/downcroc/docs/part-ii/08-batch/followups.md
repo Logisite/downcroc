@@ -167,6 +167,15 @@ history.
   follow-up, it defaults to replying to the original subject (e.g. `Re: ...` as
   applicable). Body/text length is subject to intake limits.
 - **`require_approval`**: boolean, default `false`.
+- **`send_accounts`**: optional array of account ids or addresses. When set,
+  only follow-ups whose parent was sent from one of those accounts may send;
+  the rest are held (`awaiting_approval`) until released with
+  `batch approve --account ...`. A parent account that is currently
+  unavailable (paused, needs reauth, missing credentials) also holds its
+  follow-ups instead of failing the step, as long as the account is in the
+  list (or no list is set). Release is manual: reconnect the account, then
+  approve it. `batch approve --mode all` respects the list and releases only
+  listed, available accounts.
 
 ### Inline campaign follow-ups (in the campaign JSON)
 
@@ -202,7 +211,7 @@ recipients, with optional per-recipient overrides:
 ```
 
 - Allowed fields: `after_days`, `when`, `subject`, `text`, `html`,
-  `require_approval`, `overrides` (and `x-*` extensions).
+  `require_approval`, `send_accounts`, `overrides` (and `x-*` extensions).
 - Needs `text` or `html`. `overrides` keys must match parent message keys for
   recipients in the parent batch; each override may set `subject`, `text`,
   `html`, and/or `skip`.
@@ -226,7 +235,8 @@ A [[payload_declaration]] provides a schedule and explicit per-recipient content
   array of messages (schedule form as required by validation). Detected as payload
   when the root is an array or an object contains `messages`.
 - `followup` schedule block: `after_days` (1–365), `when` (`no_reply`/`always`,
-  default `no_reply`), `require_approval` (boolean, default `false`). A scheduled
+  default `no_reply`), `require_approval` (boolean, default `false`), and
+  optional `send_accounts`. A scheduled
   payload declaration requires this block.
 - **Coverage:** the payload must include a message for each relevant parent
   recipient (no gaps) and must not name extra recipients outside the parent.

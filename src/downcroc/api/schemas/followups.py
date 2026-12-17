@@ -16,6 +16,7 @@ class FollowUpDeclareRequest(BaseModel):
     kind: Literal["shared", "payload"] | None = None
     version: int | None = Field(default=None, ge=1)
     dry_run: bool = False
+    send_accounts: list[str] = []
 
 
 class FollowUpStepOut(BaseModel):
@@ -30,6 +31,8 @@ class FollowUpStepOut(BaseModel):
     counts: dict[str, int]
     detail: str | None = None
     next_due_at: str | None = None
+    send_accounts: list[str] = []
+    held: int = 0
 
     @classmethod
     def of(cls, row: StepStatus) -> FollowUpStepOut:
@@ -45,6 +48,8 @@ class FollowUpStepOut(BaseModel):
             counts=row.counts,
             detail=row.detail,
             next_due_at=getattr(row, "next_due_at", None),
+            send_accounts=list(getattr(row, "send_accounts", ()) or ()),
+            held=int(getattr(row, "held", 0) or 0),
         )
 
 

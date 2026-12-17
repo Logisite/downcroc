@@ -9,6 +9,7 @@ from downcroc.core.inputs.field_input import (
     mapping,
     optional_text,
     require_text,
+    text_list,
 )
 from downcroc.core.inputs.limits import IntakeLimits
 from downcroc.core.inputs.report import Issues
@@ -33,6 +34,7 @@ def parse_followups(
                 "text",
                 "html",
                 "require_approval",
+                "send_accounts",
             },
             where,
             issues,
@@ -91,6 +93,9 @@ def parse_followups(
                 text=text or "",
                 html=html,
                 require_approval=require_approval,
+                send_accounts=text_list(
+                    body.get("send_accounts"), f"{where}.send_accounts", issues
+                ),
             )
         )
     return steps

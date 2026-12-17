@@ -31,6 +31,7 @@ class FollowUpDeclarationRow(Base):
     text: Mapped[str | None] = mapped_column(Text)
     html: Mapped[str | None] = mapped_column(Text)
     require_approval: Mapped[bool] = mapped_column(Integer, nullable=False, default=0)
+    send_accounts_json: Mapped[str | None] = mapped_column(Text)
     overrides_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
     content_ref: Mapped[str | None] = mapped_column(Text)
     content_hash: Mapped[str | None] = mapped_column(Text)

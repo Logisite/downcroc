@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from downcroc.core.inputs.campaign_input import parse_campaign
-from downcroc.core.inputs.field_input import MAX_KEY, MAX_STEP_DAYS, is_int
+from downcroc.core.inputs.field_input import MAX_KEY, MAX_STEP_DAYS, is_int, text_list
 from downcroc.core.inputs.limits import IntakeLimits
 from downcroc.core.inputs.report import Issues
 from downcroc.domain.campaign import FOLLOWUP_WHEN, Campaign, IgnoredField, Message
@@ -20,7 +20,7 @@ TOP_LEVEL = {
     "followups",
     "followup",
 }
-SCHEDULE_KEYS = {"after_days", "when", "require_approval"}
+SCHEDULE_KEYS = {"after_days", "when", "require_approval", "send_accounts"}
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class PayloadSchedule:
     after_days: int
     when: str
     require_approval: bool
+    send_accounts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -167,6 +168,9 @@ def _schedule(raw: object, required: bool, issues: Issues) -> PayloadSchedule | 
         after_days=after_days,
         when=str(when),
         require_approval=require_approval,
+        send_accounts=text_list(
+            raw.get("send_accounts"), "followup.send_accounts", issues
+        ),
     )
 
 

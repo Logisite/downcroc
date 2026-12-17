@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from downcroc.core.followups import catalog
@@ -9,6 +10,7 @@ from downcroc.core.followups.declaration_builder import DeclarationBuilder
 from downcroc.core.followups.log import FollowUpLog
 from downcroc.core.followups.payload import PayloadDocument, parse_payload_document
 from downcroc.core.followups.planner import Planner
+from downcroc.core.followups.sender import resolve_account_ids
 from downcroc.core.followups.status import StatusReport, StepStatus
 from downcroc.core.followups.status_service import StatusService
 from downcroc.core.inputs.detector import read_source
@@ -37,6 +39,7 @@ from downcroc.runtime.config.schema import Settings
 from downcroc.runtime.logging import correlation
 from downcroc.runtime.logging.setup import EventLogger
 from downcroc.store.content import ContentStore
+from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.batches import BatchRepo
 from downcroc.store.repositories.followup_declarations import (
     FollowUpDeclarationRepo,
@@ -50,6 +53,7 @@ class DeclarationService:
         settings: Settings,
         batches: BatchRepo,
         jobs: JobRepo,
+        accounts: AccountRepo,
         declarations: FollowUpDeclarationRepo,
         content: ContentStore,
         snapshots: catalog.SnapshotCache,
@@ -61,6 +65,7 @@ class DeclarationService:
         self._settings = settings
         self._batches = batches
         self._jobs = jobs
+        self._accounts = accounts
         self._declarations = declarations
         self._content = content
         self._snapshots = snapshots
@@ -79,6 +84,7 @@ class DeclarationService:
         kind: str | None,
         version: int | None,
         dry_run: bool,
+        send_accounts: tuple[str, ...] = (),
     ) -> StatusReport:
         parent = self._batches.get(parent_id)
         initial = self._builder.parent_jobs(parent)
@@ -93,10 +99,30 @@ class DeclarationService:
         selected = DeclarationKind(kind) if kind else detect_kind(raw)
         if selected is DeclarationKind.PAYLOAD:
             declaration = self._builder.payload(
-                parent, key, raw, path, initial, existing, dry_run
+                parent,
+                key,
+                raw,
+                path,
+                initial,
+                existing,
+                dry_run,
+                send_accounts=send_accounts,
             )
         else:
-            declaration = self._builder.shared(parent, key, raw, initial, existing)
+            declaration = self._builder.shared(
+                parent,
+                key,
+                raw,
+                initial,
+                existing,
+                send_accounts=send_accounts,
+            )
+        declaration = replace(
+            declaration,
+            send_accounts=resolve_account_ids(
+                declaration.send_accounts, self._accounts
+            ),
+        )
         if not dry_run:
             if existing is None:
                 declaration = self._declarations.create(declaration)

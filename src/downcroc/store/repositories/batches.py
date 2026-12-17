@@ -178,6 +178,19 @@ class BatchRepo:
             row.account_id = account_id
         return self.get(batch_id)
 
+    def merge_options(self, batch_id: str, updates: dict) -> Batch:
+        with self._sessions.begin() as session:
+            row = self._row(session, batch_id)
+            try:
+                current = json.loads(row.options_json or "{}")
+            except json.JSONDecodeError:
+                current = {}
+            if not isinstance(current, dict):
+                current = {}
+            current.update(updates)
+            row.options_json = json.dumps(current, sort_keys=True)
+        return self.get(batch_id)
+
     def list_by_ids(self, batch_ids: list[str]) -> list[Batch]:
         if not batch_ids:
             return []

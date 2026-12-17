@@ -77,6 +77,8 @@ class DeclarationBuilder:
         raw: bytes,
         initial: list[Job],
         existing: FollowUpDeclaration | None,
+        *,
+        send_accounts: tuple[str, ...] = (),
     ) -> FollowUpDeclaration:
         try:
             shared = parse_shared(raw, step_key=key, limits=self._limits)
@@ -95,6 +97,7 @@ class DeclarationBuilder:
             html=shared.html,
             require_approval=shared.require_approval,
             overrides=shared.overrides,
+            send_accounts=_union(shared.send_accounts, send_accounts),
             content_ref=None,
             content_hash=None,
         )
@@ -108,6 +111,8 @@ class DeclarationBuilder:
         initial: list[Job],
         existing: FollowUpDeclaration | None,
         dry_run: bool,
+        *,
+        send_accounts: tuple[str, ...] = (),
     ) -> FollowUpDeclaration:
         try:
             payload = parse_payload_document(
@@ -143,6 +148,7 @@ class DeclarationBuilder:
             html=None,
             require_approval=payload.schedule.require_approval,
             overrides={},
+            send_accounts=_union(payload.schedule.send_accounts, send_accounts),
             content_ref=content_ref,
             content_hash=content_hash,
         )
@@ -204,6 +210,15 @@ class DeclarationBuilder:
                     {"code": "followup_payload_extra", "key": item} for item in extras
                 ],
             )
+
+
+def _union(first: tuple[str, ...], second: tuple[str, ...]) -> tuple[str, ...]:
+    seen: dict[str, None] = {}
+    for token in (*first, *second):
+        cleaned = token.strip()
+        if cleaned:
+            seen.setdefault(cleaned, None)
+    return tuple(seen)
 
 
 def _invalid(error: BatchInvalid) -> FollowUpInvalid:

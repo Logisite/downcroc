@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import time
 from dataclasses import replace
 
@@ -17,6 +18,7 @@ from downcroc.core.batches.views import (
 )
 from downcroc.core.capacity import CapacityService
 from downcroc.core.events import EventBus
+from downcroc.core.followups.sender import account_block_reason
 from downcroc.core.inputs import routing
 from downcroc.core.inputs.override import fixed_account
 from downcroc.core.inputs.routing import RoutingPlan
@@ -342,38 +344,166 @@ class BatchesService:
             samples=samples.previews(batch, jobs, self._content),
         )
 
-    async def approve(self, batch_id: str, mode: str) -> BatchDetail:
+    async def approve(
+        self,
+        batch_id: str,
+        mode: str,
+        account_ids: tuple[str, ...] = (),
+    ) -> BatchDetail:
         batch = self._batches.get(batch_id)
         if mode == "one" and batch.sample_job_id is not None:
             raise SampleAlreadySent("this batch already sent its sample")
+        if mode not in {"one", "all", "accounts"}:
+            raise BatchInvalid("approve mode must be one, all, or accounts")
+        if mode == "accounts":
+            return await self._release_accounts(batch, account_ids, strict=True)
+        gated = _send_accounts(batch)
+        if mode == "all" and gated is not None:
+            if batch.state not in (BatchState.AWAITING_APPROVAL, BatchState.SENDING):
+                raise BatchNotAwaitingApproval(
+                    f"batch {batch_id} is {batch.state.value}, not awaiting approval"
+                )
+            return await self._release_accounts(batch, gated, strict=False)
         if batch.state is not BatchState.AWAITING_APPROVAL:
             raise BatchNotAwaitingApproval(
                 f"batch {batch_id} is {batch.state.value}, not awaiting approval"
             )
-        if mode not in {"one", "all"}:
-            raise BatchInvalid("approve mode must be one or all")
         if mode == "one":
-            chosen = batch.samples[0] if batch.samples else self._first_job(batch_id)
-            released = self._jobs.transition_one(
-                chosen,
+            await self._approve_one(batch, gated)
+            self._log.info("batch.approved", batch=batch_id, sample=True)
+            self._bus.publish("batch.approved", {"batch_id": batch_id, "mode": mode})
+            return self.detail(batch_id)
+        self._jobs.transition_batch(
+            batch_id,
+            from_states=(JobState.AWAITING_APPROVAL,),
+            to_state=JobState.QUEUED,
+        )
+        now = utc_now()
+        self._batches.set_state(batch_id, BatchState.SENDING, approved_at=now)
+        self._log.info("batch.approved", batch=batch_id, sample=False)
+        self._bus.publish("batch.approved", {"batch_id": batch_id, "mode": mode})
+        return self.detail(batch_id)
+
+    async def _approve_one(
+        self, batch: Batch, gated: tuple[str, ...] | None
+    ) -> BatchDetail:
+        if gated is None:
+            chosen = batch.samples[0] if batch.samples else self._first_job(batch.id)
+        else:
+            chosen = self._first_releasable(batch, gated)
+        released = self._jobs.transition_one(
+            chosen,
+            from_state=JobState.AWAITING_APPROVAL,
+            to_state=JobState.QUEUED,
+        )
+        if released is None:
+            raise BatchInvalid("the sample job is not awaiting approval")
+        self._batches.set_sample_job(batch.id, chosen)
+        await self._outbound.send(chosen)
+        return self.detail(batch.id)
+
+    def _first_releasable(self, batch: Batch, gated: tuple[str, ...]) -> str:
+        candidates = [
+            *batch.samples,
+            *self._jobs.ids_in_states(batch.id, (JobState.AWAITING_APPROVAL,)),
+        ]
+        for job_id in dict.fromkeys(candidates):
+            job = self._jobs.get(job_id)
+            if job.state is not JobState.AWAITING_APPROVAL:
+                continue
+            if job.account_id is None or job.account_id not in gated:
+                continue
+            account = self._accounts.get(job.account_id)
+            if account_block_reason(account) is None:
+                return job_id
+        raise BatchInvalid(
+            "no held job can be released yet",
+            hint="approve an account from the batch send list once it is connected",
+        )
+
+    async def _release_accounts(
+        self,
+        batch: Batch,
+        account_ids: tuple[str, ...],
+        *,
+        strict: bool,
+    ) -> BatchDetail:
+        if batch.state not in (BatchState.AWAITING_APPROVAL, BatchState.SENDING):
+            raise BatchNotAwaitingApproval(
+                f"batch {batch.id} is {batch.state.value}, not awaiting approval"
+            )
+        if not account_ids:
+            raise BatchInvalid(
+                "no accounts to release",
+                hint="name at least one account to release",
+            )
+        refused: list[str] = []
+        usable: list[str] = []
+        for account_id in account_ids:
+            account = self._accounts.get(account_id)
+            reason = account_block_reason(account)
+            if reason is not None:
+                refused.append(f"{account.address}: {reason}")
+            else:
+                usable.append(account_id)
+        if strict and refused:
+            raise BatchInvalid(
+                "accounts cannot send yet: " + ", ".join(refused),
+                hint="reconnect the account, then release it again",
+            )
+        released_total = 0
+        for account_id in usable:
+            moved = self._jobs.transition_batch_account(
+                batch.id,
+                account_id,
                 from_state=JobState.AWAITING_APPROVAL,
                 to_state=JobState.QUEUED,
             )
-            if released is None:
-                raise BatchInvalid("the sample job is not awaiting approval")
-            self._batches.set_sample_job(batch_id, chosen)
-            await self._outbound.send(chosen)
-        else:
-            self._jobs.transition_batch(
-                batch_id,
-                from_states=(JobState.AWAITING_APPROVAL,),
-                to_state=JobState.QUEUED,
+            if not moved:
+                continue
+            released_total += moved
+            held_after = self._jobs.counts(batch.id).get(
+                JobState.AWAITING_APPROVAL.value, 0
             )
-            now = utc_now()
-            self._batches.set_state(batch_id, BatchState.SENDING, approved_at=now)
-        self._log.info("batch.approved", batch=batch_id, sample=mode == "one")
-        self._bus.publish("batch.approved", {"batch_id": batch_id, "mode": mode})
-        return self.detail(batch_id)
+            self._log.info(
+                "batch.released",
+                batch=batch.id,
+                account=account_id,
+                released=moved,
+                held_after=held_after,
+            )
+            self._bus.publish(
+                "batch.released",
+                {
+                    "batch_id": batch.id,
+                    "account": account_id,
+                    "released": moved,
+                    "held_after": held_after,
+                },
+            )
+        if not released_total:
+            raise BatchInvalid(
+                "no held jobs were released",
+                hint=(
+                    "accounts not ready: " + ", ".join(refused)
+                    if refused
+                    else "no jobs are held for these accounts"
+                ),
+            )
+        if refused:
+            self._log.warning(
+                "batch.release_partial",
+                batch=batch.id,
+                refused=", ".join(refused),
+            )
+        current = _send_accounts(batch) or ()
+        merged = tuple(dict.fromkeys([*current, *usable]))
+        self._batches.merge_options(batch.id, {"send_accounts": list(merged)})
+        if batch.state is BatchState.AWAITING_APPROVAL:
+            self._batches.set_state(batch.id, BatchState.SENDING, approved_at=utc_now())
+        self._log.info("batch.approved", batch=batch.id, sample=False)
+        self._bus.publish("batch.approved", {"batch_id": batch.id, "mode": "accounts"})
+        return self.detail(batch.id)
 
     def cancel(self, batch_id: str) -> BatchDetail:
         batch = self._batches.get(batch_id)
@@ -415,3 +545,17 @@ class BatchesService:
         if not jobs:
             raise BatchInvalid("the batch has no sendable job")
         return jobs[0]
+
+
+def _send_accounts(batch: Batch) -> tuple[str, ...] | None:
+    """The batch's effective send-account list, or None when unrestricted."""
+    try:
+        options = json.loads(batch.options_json or "{}")
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(options, dict):
+        return None
+    raw = options.get("send_accounts")
+    if not isinstance(raw, list):
+        return None
+    return tuple(str(item) for item in raw if isinstance(item, str))

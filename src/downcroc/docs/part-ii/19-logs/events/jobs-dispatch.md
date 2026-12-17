@@ -61,6 +61,11 @@ Events around the dispatch/send cycle, job leasing and retries, and batch comple
   - `batch`: batch id.
   - `sample`: whether approval was in sample/single mode (as applicable).
 
+- `batch.released` (**info**) — held jobs of one account in a batch were released to queued (account-gated follow-up release).
+  - `batch`, `account`: batch and account id.
+  - `released`: jobs moved to queued.
+  - `held_after`: jobs still awaiting approval/release in the batch.
+
 - `batch.cancelled` (**info**) — a batch was cancelled.
   - `batch`: batch id.
   - `sent_so_far`: number of jobs already sent.

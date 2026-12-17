@@ -18,6 +18,7 @@ from downcroc.api.schemas.batches import (
 )
 from downcroc.api.schemas.holds import AllPauseRequest, PauseRequest, ResumeRequest
 from downcroc.core.bootstrap import Services
+from downcroc.core.followups.sender import resolve_account_ids
 from downcroc.domain.batches import Batch
 from downcroc.uploads.service import require_one_of
 
@@ -243,13 +244,21 @@ async def approve_batch(
     include_recipients: bool = True,
 ) -> BatchDetailOut:
     services = _services(request)
+    account_ids: tuple[str, ...] = ()
     if body.mode == "one":
         batch = services.batches.detail(batch_id).batch
         services.holds.ensure_can_send(
             batch_id=batch_id,
             account_id=batch.account_id,
         )
-    detail = await services.batches.approve(batch_id, body.mode)
+    if body.mode == "accounts":
+        account_ids = resolve_account_ids(tuple(body.account_ids), services.accounts)
+        for account_id in account_ids:
+            services.holds.ensure_can_send(
+                batch_id=batch_id,
+                account_id=account_id,
+            )
+    detail = await services.batches.approve(batch_id, body.mode, account_ids)
     return BatchDetailOut.from_detail(
         detail,
         envelope=ActionBuilder(services).batch(detail.batch),
@@ -314,6 +323,7 @@ def create_followup(
         template=body.template,
         step=body.step,
         require_approval=body.require_approval,
+        send_accounts=tuple(body.send_accounts),
     )
     detail = services.batches.detail(created)
     return BatchDetailOut.from_detail(

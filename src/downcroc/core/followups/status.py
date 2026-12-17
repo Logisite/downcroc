@@ -28,6 +28,8 @@ class StepStatus:
     counts: dict[str, int] = field(default_factory=dict)
     detail: str | None = None
     next_due_at: str | None = None
+    send_accounts: tuple[str, ...] = ()
+    held: int = 0
 
 
 @dataclass(frozen=True)

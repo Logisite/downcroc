@@ -34,7 +34,8 @@ class BatchSubmit(BaseModel):
 class ApproveRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    mode: Literal["one", "all"]
+    mode: Literal["one", "all", "accounts"]
+    account_ids: list[str] = []
 
 
 class FollowUpRequest(BaseModel):
@@ -44,6 +45,7 @@ class FollowUpRequest(BaseModel):
     template: str | None = Field(default=None, max_length=64)
     step: str = Field(min_length=1, max_length=64)
     require_approval: bool = False
+    send_accounts: list[str] = []
 
 
 class TestSendRequest(BaseModel):

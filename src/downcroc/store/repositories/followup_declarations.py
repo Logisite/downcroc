@@ -34,6 +34,7 @@ def _to_declaration(row: FollowUpDeclarationRow) -> FollowUpDeclaration:
         html=row.html,
         require_approval=bool(row.require_approval),
         overrides=_overrides(row.overrides_json),
+        send_accounts=_accounts(getattr(row, "send_accounts_json", None)),
         content_ref=row.content_ref,
         content_hash=row.content_hash,
         state=DeclarationState(row.state),
@@ -65,6 +66,18 @@ def _overrides(raw: str) -> dict[str, FollowUpOverride]:
 
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) else None
+
+
+def _accounts(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return ()
+    try:
+        loaded = json.loads(raw)
+    except json.JSONDecodeError:
+        return ()
+    if not isinstance(loaded, list):
+        return ()
+    return tuple(str(item) for item in loaded if isinstance(item, str))
 
 
 class FollowUpDeclarationRepo:
@@ -136,6 +149,7 @@ class FollowUpDeclarationRepo:
             row.text = declaration.text
             row.html = declaration.html
             row.require_approval = int(declaration.require_approval)
+            row.send_accounts_json = _accounts_json(declaration.send_accounts)
             row.overrides_json = json.dumps(
                 _override_documents(declaration.overrides),
                 sort_keys=True,
@@ -216,6 +230,7 @@ def _row(declaration: FollowUpDeclaration) -> FollowUpDeclarationRow:
         text=declaration.text,
         html=declaration.html,
         require_approval=int(declaration.require_approval),
+        send_accounts_json=_accounts_json(declaration.send_accounts),
         overrides_json=json.dumps(
             _override_documents(declaration.overrides),
             sort_keys=True,
@@ -228,6 +243,12 @@ def _row(declaration: FollowUpDeclaration) -> FollowUpDeclarationRow:
         created_at=declaration.created_at,
         updated_at=declaration.updated_at,
     )
+
+
+def _accounts_json(accounts: tuple[str, ...]) -> str | None:
+    if not accounts:
+        return None
+    return json.dumps(list(accounts), separators=(",", ":"))
 
 
 def _override_documents(

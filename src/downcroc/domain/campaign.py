@@ -32,6 +32,7 @@ class FollowUpStep:
     text: str
     html: str | None
     require_approval: bool
+    send_accounts: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
