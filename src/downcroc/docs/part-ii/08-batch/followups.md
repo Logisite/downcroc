@@ -1,7 +1,7 @@
 ---
 title: batch followups
 commands: [batch.followup, batch.followups, batch.followups.status, batch.followups.declare, batch.followups.remove, batch.followups.retire]
-flags: [batch.followup batch_id, batch.followup path, batch.followups.status batch_id, batch.followups.declare batch_id, batch.followups.declare path, batch.followups.remove batch_id, batch.followups.retire batch_id, batch.followups.declare --dry-run, batch.followups.remove --dry-run, batch.followups.retire --dry-run, batch.followups.declare --kind, batch.followup --require-approval, batch.followup --step, batch.followups.declare --step, batch.followups.remove --step, batch.followups.retire --step, batch.followup --template]
+flags: [batch.followup batch_id, batch.followup path, batch.followups.status batch_id, batch.followups.declare batch_id, batch.followups.declare path, batch.followups.remove batch_id, batch.followups.retire batch_id, batch.followups.declare --dry-run, batch.followups.remove --dry-run, batch.followups.retire --dry-run, batch.followups.declare --kind, batch.followup --require-approval, batch.followup --step, batch.followups.declare --step, batch.followups.remove --step, batch.followups.retire --step, batch.followup --template, batch.followup --send-account, batch.followups.declare --send-account]
 concepts: [batch, follow_up, follow_up_step, follow_up_declaration]
 screens: []
 ---

@@ -62,9 +62,14 @@ Events around the dispatch/send cycle, job leasing and retries, and batch comple
   - `sample`: whether approval was in sample/single mode (as applicable).
 
 - `batch.released` (**info**) — held jobs of one account in a batch were released to queued (account-gated follow-up release).
-  - `batch`, `account`: batch and account id.
+  - `batch`: batch id.
+  - `account`: account id.
   - `released`: jobs moved to queued.
   - `held_after`: jobs still awaiting approval/release in the batch.
+
+- `batch.release_partial` (**warning**) — an account release skipped listed accounts that still cannot send.
+  - `batch`: batch id.
+  - `refused`: comma-separated `address: reason` entries.
 
 - `batch.cancelled` (**info**) — a batch was cancelled.
   - `batch`: batch id.
@@ -189,6 +194,9 @@ record when the real delivered id is learned and which id a follow-up anchored t
   - `jobs`: pending follow-up jobs examined.
   - `cancelled`: jobs cancelled by this pass.
   - `duration_ms`: pass duration.
+
+- `followup.send_account_unknown` (**warning**) — a `send_accounts` entry named no existing account when a step was planned, so that entry was dropped from the effective list.
+  - `account`: the unknown id or address as written.
 
 - `thread.linked` (**info**) — a follow-up was threaded onto a parent job. In addition to the usual fields, it now carries:
   - `reference_source`: `delivered` (anchored to the parent's delivered id) or `minted_fallback` (no delivered id available; the self-generated id was used).

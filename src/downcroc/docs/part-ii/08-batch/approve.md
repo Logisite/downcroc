@@ -1,7 +1,7 @@
 ---
 title: batch approve and cancel
 commands: [batch.approve, batch.cancel]
-flags: [--mode, batch.approve batch_id, batch.cancel batch_id]
+flags: [--mode, --account, batch.approve batch_id, batch.cancel batch_id]
 concepts: [batch]
 screens: []
 ---
