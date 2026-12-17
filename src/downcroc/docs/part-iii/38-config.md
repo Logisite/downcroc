@@ -207,7 +207,7 @@ Browser client session and hosting settings.
 Internet reachability watchdog.
 
 - `connectivity.enabled` (default `true`): Watch for internet outages and pause network work while offline.
-- `connectivity.probe_host` (default `1.1.1.1`): Host for the TCP reachability probe.
+- `connectivity.probe_host` (default `8.8.8.8`): Host for the TCP reachability probe.
 - `connectivity.probe_port` (default `443`, 1–65535): Port for the TCP reachability probe.
 - `connectivity.interval_s` (default `15.0`, >0, ≤3600): Seconds between reachability probes.
 - `connectivity.jitter_s` (default `5.0`, 0–3600): Maximum extra random delay added to each probe interval.

@@ -11,7 +11,7 @@ class ConnectivitySettings(BaseModel):
         description="Watch for internet outages and pause network work while offline.",
     )
     probe_host: str = Field(
-        default="1.1.1.1",
+        default="8.8.8.8",
         description="Host for the TCP reachability probe.",
     )
     probe_port: int = Field(
