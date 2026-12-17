@@ -4,13 +4,19 @@ description: What changed in each release and what to do before upgrading.
 tags: [release, changelog]
 audience: user
 status: stable
-since: 1.5.3
+since: 1.5.4
 order: 0
 terminal:
-  summary: Current release is 1.5.3.
+  summary: Current release is 1.5.4.
 ---
 
 # Release notes
+
+## 1.5.4
+
+Follow-ups can send from named accounts only and hold the rest for later release; idle CPU cut.
+
+See the full note in `release-notes/v1.5.4.md` at the repository root.
 
 ## 1.5.3
 

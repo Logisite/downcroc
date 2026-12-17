@@ -3,6 +3,12 @@
 Downcroc follows a release-note file per version under [`release-notes/`](release-notes/). This
 file is a short index. The release note is the canonical description of a release.
 
+## 1.5.4
+
+Follow-ups can send from named accounts only and hold the rest for later release; idle CPU cut.
+
+See [`release-notes/v1.5.4.md`](release-notes/v1.5.4.md).
+
 ## 1.5.3
 
 Uncertain sends reconcile against Sent: found settles to `sent`, proven absent resends once.
