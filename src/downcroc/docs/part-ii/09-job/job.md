@@ -145,7 +145,7 @@ You can scope the selection with one or more of:
 **Pinning and routing**
 
 - `--pin` pins the selected jobs to the target account (so they send from that account).
-- `--unpin` removes pinning so the jobs are routed at send time. `--to` is omitted when unpinning. `--pin` and `--unpin` are mutually exclusive.
+- `--unpin` removes pinning so the jobs are routed at send time. `--to` is omitted when unpinning. `--pin` and `--unpin` are mutually exclusive. Follow-up jobs cannot be unpinned: they stay pinned to the mailbox that sent their parent so the thread survives, and unpin selections report them as skipped with reason `followup_pinned`.
 - Without `--pin`/`--unpin`, the command moves the selection to the target account (as applicable to the selection/routing mode).
 
 **Execution and safety**

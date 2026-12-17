@@ -8,6 +8,7 @@ from downcroc.domain.errors import (
     AccountArchived,
     AccountNotFound,
     AccountPending,
+    BatchNotFound,
     JobInFlight,
     ReassignSameAccount,
     ReassignTargetInvalid,
@@ -18,6 +19,18 @@ from downcroc.runtime.logging.setup import EventLogger
 from downcroc.store.repositories.accounts import AccountRepo
 from downcroc.store.repositories.batches import BatchRepo
 from downcroc.store.repositories.jobs import JobRepo
+
+
+def _without_followups(jobs: list[Job]) -> tuple[list[Job], list[Job]]:
+    """Split out follow-up jobs, whose sender stays pinned to the parent's.
+
+    A follow-up is threaded to the mailbox that sent its parent; unpinning
+    would route it at send time and break that threading, so follow-ups
+    always keep their resolved sender.
+    """
+    keep = [job for job in jobs if job.step_key is None]
+    held = [job for job in jobs if job.step_key is not None]
+    return keep, held
 
 
 class Reassigner:
@@ -89,6 +102,9 @@ class Reassigner:
         ]
         candidates = [job for job in selected if job.state.value not in HISTORY]
         movable = self._movable(candidates, pin=pin, unpin=unpin)
+        if unpin:
+            movable, held = _without_followups(movable)
+            skipped += [{"id": job.id, "reason": "followup_pinned"} for job in held]
         skipped += [
             {"id": job.id, "reason": "already_auto"}
             for job in candidates
@@ -287,7 +303,12 @@ class Reassigner:
             )
 
     def _sync_batch_sender(self, batch_id: str) -> None:
-        batch = self._batches.get(batch_id)
+        try:
+            batch = self._batches.get(batch_id)
+        except BatchNotFound:
+            # Manual jobs live under the synthetic "manual" batch, which has
+            # no batch row to sync.
+            return
         accounts = self._jobs.pinned_accounts(batch_id)
         if not accounts:
             if batch.account_id is not None:

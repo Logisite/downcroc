@@ -180,6 +180,8 @@ TOPICS: dict[str, str] = {
 
   Only queued, awaiting approval, and retry jobs move. A sending job is
   refused. Sent and cancelled jobs never move. Attempt history is kept.
+  Follow-up jobs stay pinned to the mailbox that sent their parent and
+  cannot be unpinned; they are reported as skipped (followup_pinned).
 
   Deleting an account
     A pinned job blocks the delete. Auto jobs never block it: they are
