@@ -77,6 +77,7 @@ class Dispatcher(DispatchHelpers):
         self._task: asyncio.Task[None] | None = None
         self._next_allowed: dict[str, float] = {}
         self._next_followup = 0.0
+        self._next_stop_check = 0.0
         self._held: str | None = None
         self._was_online = True
         self._connectivity = connectivity
@@ -143,9 +144,18 @@ class Dispatcher(DispatchHelpers):
             await self._outbound.verify_sessions()
         self._notice_seats()
         await self._outbound.reap_sessions()
-        await asyncio.to_thread(self._followups.cancel_stopped)
         if self._service_hold():
             return
+        # Stop checks walk every pending follow-up; running them on the
+        # follow-ups cadence instead of every tick keeps idle CPU near zero
+        # while replies and pauses still cancel within one cadence.
+        if time.monotonic() >= self._next_stop_check:
+            try:
+                await asyncio.to_thread(self._followups.cancel_stopped)
+            finally:
+                self._next_stop_check = (
+                    time.monotonic() + self._followup_settings.check_s
+                )
         if time.monotonic() >= self._next_followup:
             try:
                 await asyncio.to_thread(self._followups.plan_due)

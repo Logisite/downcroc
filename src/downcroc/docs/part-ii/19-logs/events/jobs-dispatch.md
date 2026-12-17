@@ -180,6 +180,11 @@ record when the real delivered id is learned and which id a follow-up anchored t
   - `opaque_error`, `search_error`: error classes from the two recovery paths, when attempted.
   - `detail`: reason when no credentials or no account were available.
 
+- `followup.stop_check` (**info**) — one batched pass over pending follow-ups cancelling those whose parent batch was cancelled or whose thread was replied to, bounced, or suppressed. Runs on the follow-ups cadence (`followups.check_s`), not per dispatch tick.
+  - `jobs`: pending follow-up jobs examined.
+  - `cancelled`: jobs cancelled by this pass.
+  - `duration_ms`: pass duration.
+
 - `thread.linked` (**info**) — a follow-up was threaded onto a parent job. In addition to the usual fields, it now carries:
   - `reference_source`: `delivered` (anchored to the parent's delivered id) or `minted_fallback` (no delivered id available; the self-generated id was used).
   - `in_reply_to`, `references_head`, `references_count`: the headers built for the follow-up.

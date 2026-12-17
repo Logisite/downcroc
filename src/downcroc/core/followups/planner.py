@@ -117,6 +117,7 @@ class Planner:
         self._jobs = jobs
         self._messages = messages
         self._delivered_ids = delivered_ids
+        self._delivered_failed: set[str] = set()
 
     def initial_jobs(self, batch_id: str, limit: int) -> list[Job]:
         return [
@@ -132,10 +133,18 @@ class Planner:
             or job.delivered_message_id is not None
             or job.state not in SENT
             or job.account_id is None
+            or job.id in self._delivered_failed
         ):
             return job
         value = self._delivered_ids.recover(job)
-        return replace(job, delivered_message_id=value) if value else job
+        if value is None:
+            # Remember the miss for this process: recovery re-checks the
+            # mailbox, which is exactly the traffic stop checks must not
+            # repeat. A job that later gains a delivered id reads it from
+            # the row, above.
+            self._delivered_failed.add(job.id)
+            return job
+        return replace(job, delivered_message_id=value)
 
     def context(self, initial_jobs: list[Job]) -> Context:
         root_ids = [job.id for job in initial_jobs]
